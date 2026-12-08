@@ -31,11 +31,11 @@ const CHANNEL_NAME = 'cafe_nirvana_sync_v1';
 const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(CHANNEL_NAME) : null;
 
 function getClientScriptUrl(): string {
-  return localStorage.getItem('nirvana_client_script_url') || CAFE_CONFIG.backends.clientSheetScriptUrl;
+  return CAFE_CONFIG.backends.clientSheetScriptUrl;
 }
 
 function getLicenseScriptUrl(): string {
-  return localStorage.getItem('nirvana_license_script_url') || CAFE_CONFIG.backends.developerLicenseScriptUrl;
+  return CAFE_CONFIG.backends.developerLicenseScriptUrl;
 }
 
 function createInitialState(): NirvanaState {

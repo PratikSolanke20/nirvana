@@ -11,7 +11,7 @@ import {
   Printer,
   QrCode,
   Receipt,
-  Settings,
+  RefreshCw,
   ShieldAlert,
   Wallet,
   X,
@@ -102,22 +102,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ state, onRefreshState 
   const [activeTab, setActiveTab] = useState<AdminTabId>('dashboard');
   const [bridgeOnline, setBridgeOnline] = useState(false);
   const [fallbackReceipt, setFallbackReceipt] = useState<ReceiptPayload | null>(null);
-  const [showSettings, setShowSettings] = useState(false);
+  const [showPrinterPanel, setShowPrinterPanel] = useState(false);
   const [testPrintStatus, setTestPrintStatus] = useState<string | null>(null);
-
-  const [clientScriptInput, setClientScriptInput] = useState(
-    () =>
-      localStorage.getItem('nirvana_client_script_url') ||
-      CAFE_CONFIG.backends.clientSheetScriptUrl
-  );
-  const [licenseScriptInput, setLicenseScriptInput] = useState(
-    () =>
-      localStorage.getItem('nirvana_license_script_url') ||
-      CAFE_CONFIG.backends.developerLicenseScriptUrl
-  );
-  const [bridgeUrlInput, setBridgeUrlInput] = useState(
-    () => localStorage.getItem('nirvana_print_bridge_url') || CAFE_CONFIG.printers.printBridgeUrl
-  );
+  const [syncingNow, setSyncingNow] = useState(false);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -201,20 +188,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ state, onRefreshState 
     }, 250);
   };
 
-  const handleSaveIntegrationSettings = async (e: React.FormEvent) => {
-    e.preventDefault();
-    localStorage.setItem('nirvana_client_script_url', clientScriptInput.trim());
-    localStorage.setItem('nirvana_license_script_url', licenseScriptInput.trim());
-    localStorage.setItem(
-      'nirvana_print_bridge_url',
-      bridgeUrlInput.trim() || 'http://localhost:9100'
-    );
+  const handleManualRefreshSync = async () => {
+    setSyncingNow(true);
     await checkDeveloperLicense();
     await syncFromClientSheet();
     const health = await checkPrintBridgeHealth();
     setBridgeOnline(health.online);
     onRefreshState();
-    setShowSettings(false);
+    setSyncingNow(false);
   };
 
   const handleTestUsbPrinter = async () => {
@@ -328,13 +309,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ state, onRefreshState 
           <div className="flex items-center gap-2 sm:gap-3">
             <button
               type="button"
-              onClick={() => setShowSettings(true)}
-              className={`hidden md:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border cursor-pointer transition-colors ${
+              onClick={() => setShowPrinterPanel(true)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border cursor-pointer transition-colors ${
                 bridgeOnline
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                   : 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100'
               }`}
-              title="Configure Print Bridge & Google Sheets Sync"
+              title="Thermal Printer Status & Test Print"
             >
               <Printer className="h-3.5 w-3.5 shrink-0" />
               <span>{bridgeOnline ? 'THERMAL Bridge Ready' : 'Start Print Bridge'}</span>
@@ -359,11 +340,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ state, onRefreshState 
 
             <button
               type="button"
-              onClick={() => setShowSettings(true)}
-              className="p-2 rounded-full bg-[#E9E8F8] hover:bg-[#8DB9F0]/35 text-[#1C1B29] cursor-pointer transition-colors"
-              title="Backend & Printer Settings"
+              onClick={handleManualRefreshSync}
+              disabled={syncingNow}
+              className="p-2 rounded-full bg-[#E9E8F8] hover:bg-[#8DB9F0]/35 text-[#1C1B29] cursor-pointer transition-colors disabled:opacity-60"
+              title="Refresh & Sync Orders"
             >
-              <Settings className="h-4 w-4" />
+              <RefreshCw className={`h-4 w-4 ${syncingNow ? 'animate-spin' : ''}`} />
             </button>
 
             <button
@@ -476,90 +458,74 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ state, onRefreshState 
         </main>
       </div>
 
-      {/* Settings Modal for Google Apps Scripts & Print Bridge */}
-      {showSettings && (
+      {/* Safe Read-Only Thermal Printer Status & Test Modal (No Backend/License URLs Exposed) */}
+      {showPrinterPanel && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1B29]/50 backdrop-blur-sm p-4">
-          <form
-            onSubmit={handleSaveIntegrationSettings}
-            className="w-full max-w-lg rounded-[30px] bg-[#F6F5FC] border border-white p-6 shadow-2xl space-y-4"
-          >
+          <div className="w-full max-w-md rounded-[30px] bg-[#F6F5FC] border border-white p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-display font-extrabold text-lg text-[#1C1B29]">
-                Google Sheets &amp; Thermal Printer Settings
+                Thermal Printer Diagnostics
               </h3>
               <button
                 type="button"
-                onClick={() => setShowSettings(false)}
+                onClick={() => setShowPrinterPanel(false)}
                 className="p-1.5 rounded-full bg-[#E9E8F8] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div>
-              <label className="text-[11px] font-bold uppercase text-[#7B7894] block mb-1">
-                Client Google Apps Script Web App URL
-              </label>
-              <input
-                type="url"
-                value={clientScriptInput}
-                onChange={(e) => setClientScriptInput(e.target.value)}
-                placeholder="https://script.google.com/macros/s/.../exec"
-                className="w-full px-3.5 py-2.5 rounded-2xl bg-white border border-[#E9E8F8] text-xs font-mono-num"
-              />
-            </div>
-
-            <div>
-              <label className="text-[11px] font-bold uppercase text-[#7B7894] block mb-1">
-                Developer License Apps Script URL (Pratik&apos;s Control Sheet)
-              </label>
-              <input
-                type="url"
-                value={licenseScriptInput}
-                onChange={(e) => setLicenseScriptInput(e.target.value)}
-                placeholder="https://script.google.com/macros/s/.../exec"
-                className="w-full px-3.5 py-2.5 rounded-2xl bg-white border border-[#E9E8F8] text-xs font-mono-num"
-              />
-              <div className="mt-1.5 rounded-xl bg-white/90 border border-[#E9E8F8] px-3 py-2 text-[11px] text-[#4D4B63]">
-                <span className="font-bold text-[#1C1B29] uppercase">
-                  License Status: {state.license.status}
-                </span>
-                {state.license.message ? ` — ${state.license.message}` : ''}
-              </div>
-            </div>
-
-            <div>
-              <label className="text-[11px] font-bold uppercase text-[#7B7894] block mb-1">
-                Local Print Bridge URL (RP3200 plus + USB THERMAL)
-              </label>
-              <div className="flex gap-2">
-                <input
-                  type="url"
-                  value={bridgeUrlInput}
-                  onChange={(e) => setBridgeUrlInput(e.target.value)}
-                  placeholder="http://localhost:9100"
-                  className="flex-1 px-3.5 py-2.5 rounded-2xl bg-white border border-[#E9E8F8] text-xs font-mono-num"
-                />
-                <button
-                  type="button"
-                  onClick={handleTestUsbPrinter}
-                  className="px-3.5 py-2 rounded-2xl bg-[#8DB9F0]/40 hover:bg-[#8DB9F0]/65 text-xs font-bold text-[#1C1B29] cursor-pointer whitespace-nowrap"
+            <div className="space-y-2.5 text-xs">
+              <div className="rounded-2xl bg-white border border-[#E9E8F8] p-3.5 flex items-center justify-between">
+                <div>
+                  <p className="font-bold text-[#1C1B29]">Counter Receipt Printer (USB)</p>
+                  <p className="text-[#7B7894]">Share: {CAFE_CONFIG.printers.billingPrinterShareName}</p>
+                </div>
+                <span
+                  className={`px-2.5 py-1 rounded-full font-bold ${
+                    bridgeOnline
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-amber-100 text-amber-800'
+                  }`}
                 >
-                  Test USB Print
-                </button>
+                  {bridgeOnline ? 'Bridge Online' : 'Bridge Offline'}
+                </span>
               </div>
-              {testPrintStatus && (
-                <p className="text-[11px] font-semibold text-[#4D4B63] mt-1.5">{testPrintStatus}</p>
-              )}
+
+              <div className="rounded-2xl bg-white border border-[#E9E8F8] p-3.5 flex items-center justify-between">
+                <div>
+                  <p className="font-bold text-[#1C1B29]">Kitchen Printer (LAN)</p>
+                  <p className="text-[#7B7894]">
+                    {CAFE_CONFIG.printers.kitchenPrinterModel} • {CAFE_CONFIG.printers.kitchenPrinterIp}
+                  </p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-[#E9E8F8] text-[#313B66] font-bold">
+                  Auto KOT
+                </span>
+              </div>
             </div>
+
+            {!bridgeOnline && (
+              <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-2xl p-3">
+                Double-click <strong>print-bridge/start-print-bridge.bat</strong> on the cafe billing laptop to enable silent thermal printing.
+              </p>
+            )}
+
+            {testPrintStatus && (
+              <p className="text-xs font-semibold text-[#4D4B63] bg-white rounded-xl px-3.5 py-2 border border-[#E9E8F8]">
+                {testPrintStatus}
+              </p>
+            )}
 
             <button
-              type="submit"
-              className="w-full py-3 rounded-full bg-[#1C1B29] text-white text-xs font-bold cursor-pointer"
+              type="button"
+              onClick={handleTestUsbPrinter}
+              className="w-full py-3 rounded-full bg-gradient-to-r from-[#4A78D0] to-[#6596EB] text-white text-xs font-extrabold inline-flex items-center justify-center gap-2 shadow-md cursor-pointer"
             >
-              Save &amp; Sync Now
+              <Printer className="h-4 w-4" />
+              <span>Test USB THERMAL Print</span>
             </button>
-          </form>
+          </div>
         </div>
       )}
 

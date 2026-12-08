@@ -73,6 +73,6 @@ To eliminate the Windows "Select Printer" dialog and print silently to both prin
    - It uses the **Win32 Raw Printer API** (`winspool.drv`) directly against `THERMAL Receipt Printer` / share `THERMAL` — **no Select Printer popup and no SMB permission errors**.
 3. Open **Admin Portal -> Settings gear icon** and click **Test USB Print** to verify the receipt + crisp **Google Review QR** prints immediately.
 4. From then on:
-   - Customer QR / Counter Orders -> auto-print KOT on `RP3200 plus` (`192.168.1.251`).
-   - Water / Call Waiter -> auto-print service slip on `RP3200 plus`.
+   - Orders placed via Table QR (after 50m GPS check) or Counter POS -> auto-print Kitchen KOT (`Table No.`, `Dish`, `Qty`) on `RP3200 plus` (`192.168.1.251`).
+   - Water / Call Waiter -> auto-print service slip (`WATER REQUEST` / `CALL WAITER` + `Table No.`) on `RP3200 plus`.
    - Billing -> Click **Print Bill** -> pick `Cash` / `UPI` / `Zomato` / `Swiggy` / `Uber Eats` -> **instant silent thermal print on `THERMAL`**!
