@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 480" fill="none">
+  <defs>
+    <linearGradient id="cardGrad" x1="0" y1="0" x2="600" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8DB9F0" stop-opacity="0.32"/>
+      <stop offset="50%" stop-color="#E9E8F8" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#F5B69E" stop-opacity="0.38"/>
+    </linearGradient>
+    <linearGradient id="cupGrad" x1="160" y1="150" x2="390" y2="380" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E9E8F8"/>
+    </linearGradient>
+    <filter id="heroShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="24" stdDeviation="20" flood-color="#1C1B29" flood-opacity="0.14"/>
+    </filter>
+  </defs>
+  <!-- Ambient soft aura -->
+  <circle cx="300" cy="240" r="195" fill="url(#cardGrad)"/>
+  <circle cx="150" cy="145" r="70" fill="#8DB9F0" opacity="0.28"/>
+  <circle cx="445" cy="320" r="85" fill="#F5B69E" opacity="0.32"/>
+  <!-- Floating 3D Glass Plate -->
+  <g filter="url(#heroShadow)">
+    <ellipse cx="300" cy="356" rx="150" ry="34" fill="#FFFFFF" opacity="0.88"/>
+    <ellipse cx="300" cy="352" rx="110" ry="20" fill="#E9E8F8"/>
+    <!-- 3D Stylized Coffee Cup -->
+    <path d="M188 186H402L380 318C375 344 352 362 325 362H265C238 362 215 344 210 318L188 186Z" fill="url(#cupGrad)"/>
+    <path d="M400 212H426C446 212 460 228 456 250C452 274 434 288 408 288H388" stroke="#FFFFFF" stroke-width="22" stroke-linecap="round"/>
+    <!-- Golden crema top -->
+    <ellipse cx="295" cy="186" rx="107" ry="28" fill="#F4C05A"/>
+    <ellipse cx="295" cy="186" rx="84" ry="18" fill="#6F412C"/>
+    <!-- Latte heart -->
+    <path d="M295 196C295 196 274 185 274 176C274 171 279 168 284 168C289 168 293 171 295 174C297 171 301 168 306 168C311 168 316 171 316 176C316 185 295 196 295 196Z" fill="#FFF7EA"/>
+    <!-- Steam wisps -->
+    <path d="M250 135C242 115 262 102 254 80" stroke="#8DB9F0" stroke-width="6" stroke-linecap="round" opacity="0.7"/>
+    <path d="M298 124C290 100 314 86 304 62" stroke="#F5B69E" stroke-width="6" stroke-linecap="round" opacity="0.8"/>
+    <path d="M346 136C338 116 356 102 348 82" stroke="#8DB9F0" stroke-width="6" stroke-linecap="round" opacity="0.7"/>
+  </g>
+  <!-- Floating 3D Pizza Slice Chip (Left) -->
+  <g filter="url(#heroShadow)" transform="translate(56,192) rotate(-14)">
+    <rect width="108" height="108" rx="28" fill="#FFFFFF" fill-opacity="0.9"/>
+    <path d="M54 22L86 82H22L54 22Z" fill="#FFD15C"/>
+    <path d="M22 82H86L82 90H26L22 82Z" fill="#DF8E3C"/>
+    <circle cx="54" cy="56" r="6" fill="#E63946"/>
+    <circle cx="44" cy="70" r="5" fill="#E63946"/>
+    <circle cx="64" cy="70" r="5" fill="#3FA34D"/>
+  </g>
+  <!-- Floating 3D Burger Chip (Right) -->
+  <g filter="url(#heroShadow)" transform="translate(432,96) rotate(10)">
+    <rect width="108" height="108" rx="28" fill="#FFFFFF" fill-opacity="0.9"/>
+    <path d="M26 52C26 35 40 26 54 26C68 26 82 35 82 52H26Z" fill="#ECA04E"/>
+    <rect x="24" y="54" width="60" height="7" rx="3.5" fill="#52B75B"/>
+    <rect x="24" y="63" width="60" height="10" rx="5" fill="#6E3B26"/>
+    <path d="M26 75H82V80C82 85 78 88 73 88H35C30 88 26 85 26 80V75Z" fill="#E49342"/>
+  </g>
+</svg>

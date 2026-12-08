@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" fill="none">
+  <defs>
+    <linearGradient id="bgPs" x1="0" y1="0" x2="640" y2="360" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FCE8E0"/>
+      <stop offset="50%" stop-color="#E9E8F8"/>
+      <stop offset="100%" stop-color="#DDECFB"/>
+    </linearGradient>
+    <filter id="shPs" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="16" stdDeviation="14" flood-color="#1C1B29" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+  <rect width="640" height="360" rx="28" fill="url(#bgPs)"/>
+  <circle cx="120" cy="88" r="85" fill="#F5B69E" opacity="0.34"/>
+  <circle cx="530" cy="270" r="95" fill="#8DB9F0" opacity="0.28"/>
+  <!-- Pasta Bowl -->
+  <g filter="url(#shPs)" transform="translate(88,88)">
+    <ellipse cx="135" cy="105" rx="125" ry="75" fill="#FFFFFF"/>
+    <ellipse cx="135" cy="100" rx="108" ry="60" fill="#F9CE8C"/>
+    <!-- Penne pasta shapes -->
+    <rect x="65" y="75" width="44" height="16" rx="7" fill="#F4B254" transform="rotate(-18 65 75)"/>
+    <rect x="118" y="65" width="46" height="16" rx="7" fill="#F9C76B" transform="rotate(14 118 65)"/>
+    <rect x="165" y="82" width="44" height="16" rx="7" fill="#F4B254" transform="rotate(-24 165 82)"/>
+    <rect x="85" y="106" width="46" height="16" rx="7" fill="#F9C76B" transform="rotate(20 85 106)"/>
+    <rect x="138" y="104" width="44" height="16" rx="7" fill="#F29E4C" transform="rotate(-10 138 104)"/>
+    <!-- Herbs -->
+    <circle cx="135" cy="92" r="5" fill="#3FA34D"/>
+    <circle cx="106" cy="96" r="4" fill="#3FA34D"/>
+    <circle cx="164" cy="108" r="4.5" fill="#3FA34D"/>
+    <path d="M12 108C12 178 65 208 135 208C205 208 258 178 258 108H12Z" fill="#8DB9F0" opacity="0.9"/>
+  </g>
+  <!-- Grilled Sandwich -->
+  <g filter="url(#shPs)" transform="translate(362,102)">
+    <path d="M10 120L95 16L208 120H10Z" fill="#E8A458"/>
+    <path d="M24 114L95 30L192 114H24Z" fill="#FCE59B"/>
+    <path d="M10 132L95 28L208 132V154H10V132Z" fill="#D5863C"/>
+    <path d="M22 128H196V140H22V128Z" fill="#52B75B"/>
+    <path d="M30 140H188V152H30V140Z" fill="#FFD23F"/>
+    <!-- Grill marks -->
+    <path d="M70 65L108 100M95 48L142 94" stroke="#8C4F20" stroke-width="5" stroke-linecap="round" opacity="0.6"/>
+  </g>
+</svg>

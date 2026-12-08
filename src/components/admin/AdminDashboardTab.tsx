@@ -1,0 +1,515 @@
+import React, { useMemo, useState } from 'react';
+import {
+  BellRing,
+  Calendar,
+  CheckCircle2,
+  Droplets,
+  IndianRupee,
+  TrendingDown,
+  TrendingUp,
+  Users,
+} from 'lucide-react';
+import { acknowledgeServiceRequest, NirvanaState } from '../../services/dataStore';
+import { PaymentMethod } from '../../types';
+import { formatCurrency, formatTime12h, getLocalDateKey } from '../../utils/format';
+
+interface AdminDashboardTabProps {
+  state: NirvanaState;
+  onRefreshState: () => void;
+}
+
+type FilterMode = 'today' | 'day' | 'month' | 'year';
+
+const PAYMENT_COLORS: Record<PaymentMethod, string> = {
+  UPI: '#5B95E0',
+  Cash: '#34C759',
+  Zomato: '#EF4444',
+  Swiggy: '#F97316',
+  'Uber Eats': '#10B981',
+};
+
+export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
+  state,
+  onRefreshState,
+}) => {
+  const todayKey = getLocalDateKey();
+  const [filterMode, setFilterMode] = useState<FilterMode>('today');
+  const [selectedDay, setSelectedDay] = useState(todayKey);
+  const [selectedMonth, setSelectedMonth] = useState(todayKey.slice(0, 7)); // YYYY-MM
+  const [selectedYear, setSelectedYear] = useState(todayKey.slice(0, 4)); // YYYY
+
+  const matchesFilter = (dateKey: string) => {
+    if (filterMode === 'today') return dateKey === todayKey;
+    if (filterMode === 'day') return dateKey === selectedDay;
+    if (filterMode === 'month') return dateKey.startsWith(selectedMonth);
+    if (filterMode === 'year') return dateKey.startsWith(selectedYear);
+    return true;
+  };
+
+  const filteredOrders = useMemo(
+    () => state.orders.filter((o) => matchesFilter(o.dateKey)),
+    [state.orders, filterMode, selectedDay, selectedMonth, selectedYear, todayKey]
+  );
+
+  // Group multi-student / same-table orders sharing a tableSessionId into one horizontal row
+  const groupedCustomerSessions = useMemo(() => {
+    const map = new Map<string, typeof filteredOrders>();
+    filteredOrders.forEach((order) => {
+      const key = order.tableSessionId || order.id;
+      const list = map.get(key) || [];
+      list.push(order);
+      map.set(key, list);
+    });
+    // Sort chronological oldest-first inside each group so Order 1 (first student) is at top, Order 2+ below
+    return Array.from(map.values()).map((group) =>
+      [...group].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    );
+  }, [filteredOrders]);
+
+  const filteredExpenses = useMemo(
+    () => state.expenses.filter((e) => matchesFilter(e.dateKey)),
+    [state.expenses, filterMode, selectedDay, selectedMonth, selectedYear, todayKey]
+  );
+
+  const completedOrders = filteredOrders.filter((o) => o.status === 'completed');
+  const netSale = completedOrders.reduce((sum, o) => sum + o.grandTotal, 0);
+  const netExpense = filteredExpenses.reduce((sum, e) => sum + e.amount, 0);
+  const netProfit = netSale - netExpense;
+
+  const paymentBreakdown = useMemo(() => {
+    const modes: PaymentMethod[] = ['UPI', 'Cash', 'Zomato', 'Swiggy', 'Uber Eats'];
+    const totals: Record<PaymentMethod, number> = {
+      UPI: 0,
+      Cash: 0,
+      Zomato: 0,
+      Swiggy: 0,
+      'Uber Eats': 0,
+    };
+    completedOrders.forEach((o) => {
+      if (o.paymentMethod && totals[o.paymentMethod] !== undefined) {
+        totals[o.paymentMethod] += o.grandTotal;
+      }
+    });
+    const sum = Object.values(totals).reduce((a, b) => a + b, 0);
+    return { modes, totals, sum };
+  }, [completedOrders]);
+
+  // Build SVG Pie Chart slices
+  const pieSlices = useMemo(() => {
+    const { modes, totals, sum } = paymentBreakdown;
+    if (sum <= 0) return [];
+    let cumulative = 0;
+    return modes
+      .map((mode) => {
+        const val = totals[mode];
+        if (val <= 0) return null;
+        const pct = val / sum;
+        const startAngle = cumulative * 2 * Math.PI;
+        cumulative += pct;
+        const endAngle = cumulative * 2 * Math.PI;
+        return { mode, val, pct, startAngle, endAngle, color: PAYMENT_COLORS[mode] };
+      })
+      .filter(Boolean) as Array<{
+      mode: PaymentMethod;
+      val: number;
+      pct: number;
+      startAngle: number;
+      endAngle: number;
+      color: string;
+    }>;
+  }, [paymentBreakdown]);
+
+  const unacknowledgedRequests = state.serviceRequests.filter((r) => !r.acknowledged);
+
+  return (
+    <div className="space-y-6">
+      {/* Live Water / Call Waiter Alerts */}
+      {unacknowledgedRequests.length > 0 && (
+        <div className="rounded-3xl bg-gradient-to-r from-[#F5B69E]/45 to-[#8DB9F0]/35 border border-white p-4 flex flex-col gap-2 shadow-md">
+          <p className="text-xs font-extrabold uppercase tracking-wider text-[#1C1B29]">
+            Live Table Service Requests
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {unacknowledgedRequests.map((req) => (
+              <div
+                key={req.id}
+                className="inline-flex items-center gap-2.5 bg-white/90 rounded-full px-3.5 py-1.5 shadow-sm text-xs font-bold text-[#1C1B29]"
+              >
+                {req.type === 'water' ? (
+                  <Droplets className="h-3.5 w-3.5 text-[#3A8DDE]" />
+                ) : (
+                  <BellRing className="h-3.5 w-3.5 text-[#E68A5C]" />
+                )}
+                <span>
+                  Table {String(req.tableNumber).padStart(2, '0')} —{' '}
+                  {req.type === 'water' ? 'Needs Water' : 'Called Waiter'}
+                </span>
+                <span className="text-[#7B7894] font-normal">{formatTime12h(req.createdAt)}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    acknowledgeServiceRequest(req.id);
+                    onRefreshState();
+                  }}
+                  className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 hover:bg-emerald-200 cursor-pointer"
+                >
+                  Done
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Period Filter Bar */}
+      <div className="glass-panel rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Calendar className="h-4 w-4 text-[#5B95E0]" />
+          <span className="font-display font-bold text-sm text-[#1C1B29]">
+            Analytics Filter:
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {(['today', 'day', 'month', 'year'] as FilterMode[]).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => setFilterMode(mode)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold capitalize transition-all cursor-pointer ${
+                filterMode === mode
+                  ? 'bg-[#1C1B29] text-white shadow-sm'
+                  : 'bg-white/80 text-[#4D4B63] hover:bg-white'
+              }`}
+            >
+              {mode === 'today' ? "Today's" : mode}
+            </button>
+          ))}
+
+          {filterMode === 'day' && (
+            <input
+              type="date"
+              value={selectedDay}
+              onChange={(e) => setSelectedDay(e.target.value)}
+              className="px-3 py-1.5 rounded-full bg-white border border-[#E9E8F8] text-xs font-semibold text-[#1C1B29]"
+            />
+          )}
+          {filterMode === 'month' && (
+            <input
+              type="month"
+              value={selectedMonth}
+              onChange={(e) => setSelectedMonth(e.target.value)}
+              className="px-3 py-1.5 rounded-full bg-white border border-[#E9E8F8] text-xs font-semibold text-[#1C1B29]"
+            />
+          )}
+          {filterMode === 'year' && (
+            <input
+              type="number"
+              min={2024}
+              max={2035}
+              value={selectedYear}
+              onChange={(e) => setSelectedYear(e.target.value)}
+              className="w-24 px-3 py-1.5 rounded-full bg-white border border-[#E9E8F8] text-xs font-semibold text-[#1C1B29]"
+            />
+          )}
+        </div>
+      </div>
+
+      {/* Top Row: 4 Rounded Square Flash Cards (Net Sale, Net Expense, Net Profit, Payment Methods Pie Chart) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        {/* Card 1: Net Sale */}
+        <div className="glass-panel rounded-[28px] p-5 flex flex-col justify-between min-h-[190px] bg-gradient-to-br from-[#8DB9F0]/25 to-white/90">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#4D4B63]">
+              Net Sale
+            </span>
+            <div className="h-9 w-9 rounded-2xl bg-[#8DB9F0]/35 flex items-center justify-center text-[#1C1B29]">
+              <IndianRupee className="h-4 w-4" />
+            </div>
+          </div>
+          <div>
+            <p className="font-mono-num font-extrabold text-3xl text-[#1C1B29]">
+              {formatCurrency(netSale)}
+            </p>
+            <p className="text-xs text-[#4D4B63] mt-1.5 flex items-center gap-1.5 font-semibold">
+              <Users className="h-3.5 w-3.5 text-[#5B95E0]" />
+              <span>
+                {completedOrders.length} Paid Customer{completedOrders.length === 1 ? '' : 's'}
+              </span>
+            </p>
+          </div>
+          <div className="text-[11px] text-[#7B7894]">
+            Pending bills: {filteredOrders.filter((o) => o.status === 'pending').length}
+          </div>
+        </div>
+
+        {/* Card 2: Net Expense */}
+        <div className="glass-panel rounded-[28px] p-5 flex flex-col justify-between min-h-[190px] bg-gradient-to-br from-[#F5B69E]/25 to-white/90">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#4D4B63]">
+              Net Expense
+            </span>
+            <div className="h-9 w-9 rounded-2xl bg-[#F5B69E]/40 flex items-center justify-center text-[#1C1B29]">
+              <TrendingDown className="h-4 w-4" />
+            </div>
+          </div>
+          <div>
+            <p className="font-mono-num font-extrabold text-3xl text-[#1C1B29]">
+              {formatCurrency(netExpense)}
+            </p>
+            <p className="text-xs text-[#4D4B63] mt-1.5 font-semibold">
+              {filteredExpenses.length} Expense Entr{filteredExpenses.length === 1 ? 'y' : 'ies'}
+            </p>
+          </div>
+          <div className="text-[11px] text-[#7B7894]">Synced from Expenses module</div>
+        </div>
+
+        {/* Card 3: Net Profit */}
+        <div className="glass-panel rounded-[28px] p-5 flex flex-col justify-between min-h-[190px] bg-gradient-to-br from-[#E9E8F8]/90 to-white/90">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#4D4B63]">
+              Net Profit
+            </span>
+            <div
+              className={`h-9 w-9 rounded-2xl flex items-center justify-center ${
+                netProfit >= 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
+              }`}
+            >
+              <TrendingUp className="h-4 w-4" />
+            </div>
+          </div>
+          <div>
+            <p
+              className={`font-mono-num font-extrabold text-3xl ${
+                netProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'
+              }`}
+            >
+              {formatCurrency(netProfit)}
+            </p>
+            <p className="text-xs text-[#4D4B63] mt-1.5 font-semibold">
+              Net Sale minus Net Expense
+            </p>
+          </div>
+          <div className="text-[11px] text-[#7B7894]">Real-time margin tracking</div>
+        </div>
+
+        {/* Card 4: Payment Methods Circular Pie Chart */}
+        <div className="glass-panel rounded-[28px] p-5 flex flex-col justify-between min-h-[190px]">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#4D4B63]">
+              Payment Methods
+            </span>
+            <span className="text-[11px] font-bold text-[#7B7894]">Pie Chart</span>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <svg viewBox="0 0 100 100" className="h-24 w-24 shrink-0">
+              {pieSlices.length === 0 ? (
+                <circle cx="50" cy="50" r="40" fill="#E9E8F8" />
+              ) : pieSlices.length === 1 ? (
+                <circle cx="50" cy="50" r="40" fill={pieSlices[0].color} />
+              ) : (
+                pieSlices.map((slice) => {
+                  const r = 40;
+                  const x1 = 50 + r * Math.sin(slice.startAngle);
+                  const y1 = 50 - r * Math.cos(slice.startAngle);
+                  const x2 = 50 + r * Math.sin(slice.endAngle);
+                  const y2 = 50 - r * Math.cos(slice.endAngle);
+                  const largeArc = slice.pct > 0.5 ? 1 : 0;
+                  return (
+                    <path
+                      key={slice.mode}
+                      d={`M50,50 L${x1},${y1} A${r},${r} 0 ${largeArc},1 ${x2},${y2} Z`}
+                      fill={slice.color}
+                      stroke="#FFFFFF"
+                      strokeWidth="1.5"
+                    />
+                  );
+                })
+              )}
+              <circle cx="50" cy="50" r="20" fill="#FFFFFF" />
+            </svg>
+
+            <div className="flex-1 space-y-1 text-[11px]">
+              {paymentBreakdown.modes.map((mode) => (
+                <div key={mode} className="flex items-center justify-between gap-1">
+                  <span className="inline-flex items-center gap-1.5 text-[#4D4B63] font-semibold">
+                    <span
+                      className="h-2 w-2 rounded-full shrink-0"
+                      style={{ backgroundColor: PAYMENT_COLORS[mode] }}
+                    />
+                    {mode}
+                  </span>
+                  <span className="font-mono-num font-bold text-[#1C1B29]">
+                    {formatCurrency(paymentBreakdown.totals[mode])}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Live Tables Grid (10 Tables Per Row on Desktop; Green=Available, Red=Occupied) */}
+      <div className="glass-panel rounded-[28px] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-display font-bold text-base text-[#1C1B29]">
+              Live Cafe Tables ({state.tables.length})
+            </h3>
+            <p className="text-xs text-[#7B7894]">
+              Turns Red automatically on order placement • Returns Green after Print Bill
+            </p>
+          </div>
+          <div className="flex items-center gap-3 text-xs font-bold">
+            <span className="inline-flex items-center gap-1.5 text-emerald-700">
+              <span className="h-3 w-3 rounded-full bg-emerald-500" />
+              Available ({state.tables.filter((t) => t.status === 'available').length})
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-rose-700">
+              <span className="h-3 w-3 rounded-full bg-rose-500" />
+              Occupied ({state.tables.filter((t) => t.status === 'occupied').length})
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-2.5">
+          {state.tables.map((table) => {
+            const isOccupied = table.status === 'occupied';
+            return (
+              <div
+                key={table.id}
+                className={`rounded-2xl p-3 text-center border-2 transition-all ${
+                  isOccupied
+                    ? 'bg-rose-500 text-white border-rose-300 shadow-md'
+                    : 'bg-emerald-500/90 text-white border-emerald-200 shadow-sm'
+                }`}
+              >
+                <p className="text-[10px] uppercase tracking-wider font-bold opacity-90">
+                  {isOccupied ? 'Occupied' : 'Available'}
+                </p>
+                <p className="font-display font-extrabold text-base mt-0.5">
+                  T-{String(table.tableNumber).padStart(2, '0')}
+                </p>
+                <p className="text-[10px] opacity-85 truncate">{table.label}</p>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Today's Customers Section (Grouped by Table Session so friends at same table appear together) */}
+      <div className="glass-panel rounded-[28px] p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="font-display font-bold text-base text-[#1C1B29]">
+              Today&apos;s Customers ({filteredOrders.length} Order{filteredOrders.length === 1 ? '' : 's'} across {groupedCustomerSessions.length} Table Session{groupedCustomerSessions.length === 1 ? '' : 's'})
+            </h3>
+            <p className="text-xs text-[#7B7894]">
+              Group orders on the same table appear stacked in one horizontal card • Automatically turns Completed after Print Bill
+            </p>
+          </div>
+        </div>
+
+        {groupedCustomerSessions.length === 0 ? (
+          <div className="rounded-2xl bg-white/70 p-8 text-center text-sm text-[#7B7894]">
+            No customer orders recorded for this selected period yet.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {groupedCustomerSessions.map((group) => {
+              const primary = group[0];
+              const totalBill = group.reduce((sum, o) => sum + o.grandTotal, 0);
+              const allCompleted = group.every((o) => o.status === 'completed');
+
+              return (
+                <div
+                  key={primary.tableSessionId || primary.id}
+                  className="rounded-2xl bg-white/88 border border-white px-4 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-xs"
+                >
+                  <div className="flex items-start gap-3 min-w-0 flex-1">
+                    <span className="h-10 w-10 rounded-xl bg-[#E9E8F8] font-display font-extrabold text-xs text-[#313B66] flex items-center justify-center shrink-0 mt-0.5">
+                      T{String(primary.tableNumber).padStart(2, '0')}
+                    </span>
+
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#E9E8F8] text-[#313B66] font-bold">
+                          {primary.billNo}
+                        </span>
+                        {group.length > 1 && (
+                          <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#EBF3FE] text-[#4E7FD9] font-bold">
+                            Group of {group.length} Orders
+                          </span>
+                        )}
+                      </div>
+
+                      {group.map((memberOrder, mIdx) => (
+                        <div
+                          key={memberOrder.id}
+                          className={`${
+                            mIdx > 0 ? 'pt-2 border-t border-dashed border-[#E2E4F5]' : ''
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#F4F3FB] text-[#4E7FD9]">
+                              Order {mIdx + 1}
+                            </span>
+                            <span className="font-display font-bold text-sm text-[#1C1B29]">
+                              {memberOrder.customerName}
+                            </span>
+                            <span className="text-xs font-mono-num text-[#7B7894]">
+                              {memberOrder.customerPhone}
+                            </span>
+                            <span className="text-[11px] text-[#7B7894]">
+                              • {formatTime12h(memberOrder.createdAt)}
+                            </span>
+                          </div>
+                          <p className="text-xs text-[#4D4B63] mt-0.5">
+                            {memberOrder.items
+                              .map(
+                                (it) =>
+                                  `${it.quantity}× ${it.name}${
+                                    it.selectedVariant ? ` (${it.selectedVariant})` : ''
+                                  }`
+                              )
+                              .join(', ')}{' '}
+                            <span className="font-mono-num font-bold text-[#1C1B29]">
+                              ({formatCurrency(memberOrder.grandTotal)})
+                            </span>
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between md:justify-end gap-4 shrink-0">
+                    <div className="text-right">
+                      <p className="text-[10px] uppercase tracking-wider text-[#7B7894] font-bold">
+                        Combined Bill
+                      </p>
+                      <p className="font-mono-num font-extrabold text-base text-[#1C1B29]">
+                        {formatCurrency(totalBill)}
+                      </p>
+                    </div>
+
+                    {allCompleted ? (
+                      <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Completed
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">
+                        Pending
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

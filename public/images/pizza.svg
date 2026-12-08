@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" fill="none">
+  <defs>
+    <linearGradient id="bgPz" x1="0" y1="0" x2="640" y2="360" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E9E8F8"/>
+      <stop offset="50%" stop-color="#FCE7DF"/>
+      <stop offset="100%" stop-color="#DDEAFB"/>
+    </linearGradient>
+    <radialGradient id="crust" cx="50%" cy="50%" r="50%">
+      <stop offset="72%" stop-color="#F6B96E"/>
+      <stop offset="92%" stop-color="#DF8E3C"/>
+      <stop offset="100%" stop-color="#C67227"/>
+    </radialGradient>
+    <radialGradient id="cheese" cx="45%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#FFF5C8"/>
+      <stop offset="100%" stop-color="#FFD263"/>
+    </radialGradient>
+    <filter id="shPz" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="18" stdDeviation="16" flood-color="#1C1B29" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+  <rect width="640" height="360" rx="28" fill="url(#bgPz)"/>
+  <circle cx="110" cy="80" r="90" fill="#8DB9F0" opacity="0.22"/>
+  <circle cx="540" cy="290" r="100" fill="#F5B69E" opacity="0.32"/>
+  <g filter="url(#shPz)">
+    <ellipse cx="320" cy="186" rx="144" ry="134" fill="#B57445"/>
+    <ellipse cx="320" cy="180" rx="142" ry="132" fill="#CE8A57"/>
+    <circle cx="320" cy="180" r="118" fill="url(#crust)"/>
+    <circle cx="320" cy="180" r="102" fill="#D94E34"/>
+    <circle cx="320" cy="180" r="96" fill="url(#cheese)"/>
+    <!-- Slice lines -->
+    <path d="M320 82V278M222 180H418M251 111L389 249M389 111L251 249" stroke="#E89D45" stroke-width="2.5" opacity="0.45"/>
+    <!-- Toppings: Tomatoes, Corn, Olives, Paneer, Basil -->
+    <circle cx="282" cy="142" r="12" fill="#E63946"/>
+    <circle cx="362" cy="144" r="12" fill="#E63946"/>
+    <circle cx="290" cy="222" r="11" fill="#E63946"/>
+    <circle cx="358" cy="218" r="11" fill="#E63946"/>
+    <rect x="308" y="114" width="18" height="14" rx="4" fill="#FFF8EA" stroke="#E5A248" stroke-width="2"/>
+    <rect x="255" y="176" width="18" height="14" rx="4" fill="#FFF8EA" stroke="#E5A248" stroke-width="2"/>
+    <rect x="366" y="178" width="18" height="14" rx="4" fill="#FFF8EA" stroke="#E5A248" stroke-width="2"/>
+    <rect x="314" y="232" width="18" height="14" rx="4" fill="#FFF8EA" stroke="#E5A248" stroke-width="2"/>
+    <!-- Olives -->
+    <circle cx="332" cy="158" r="7" stroke="#2D2A3E" stroke-width="4" fill="none"/>
+    <circle cx="274" cy="196" r="7" stroke="#2D2A3E" stroke-width="4" fill="none"/>
+    <circle cx="348" cy="194" r="7" stroke="#2D2A3E" stroke-width="4" fill="none"/>
+    <!-- Corn & Basil -->
+    <circle cx="305" cy="164" r="4.5" fill="#F9C80E"/>
+    <circle cx="338" cy="128" r="4.5" fill="#F9C80E"/>
+    <circle cx="268" cy="158" r="4.5" fill="#F9C80E"/>
+    <circle cx="378" cy="162" r="4.5" fill="#F9C80E"/>
+    <circle cx="322" cy="204" r="4.5" fill="#F9C80E"/>
+    <path d="M312 182C312 170 328 168 332 178C324 186 316 186 312 182Z" fill="#3FA34D"/>
+    <path d="M294 128C298 116 312 120 310 130C304 134 298 132 294 128Z" fill="#3FA34D"/>
+    <path d="M342 232C346 220 360 224 358 234C352 238 346 236 342 232Z" fill="#3FA34D"/>
+  </g>
+</svg>
