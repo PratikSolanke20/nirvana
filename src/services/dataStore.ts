@@ -153,6 +153,9 @@ export async function syncFromClientSheet(): Promise<Partial<NirvanaState> | nul
         orders: Array.isArray(data.orders) ? data.orders : current.orders,
         expenses: Array.isArray(data.expenses) ? data.expenses : current.expenses,
         loyalty: data.loyalty && typeof data.loyalty === 'object' ? data.loyalty : current.loyalty,
+        serviceRequests: Array.isArray(data.serviceRequests)
+          ? data.serviceRequests
+          : current.serviceRequests,
       };
       saveState(merged);
       return merged;

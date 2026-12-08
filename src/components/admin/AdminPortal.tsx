@@ -24,6 +24,8 @@ import {
 } from '../../services/dataStore';
 import {
   checkPrintBridgeHealth,
+  printKitchenKOT,
+  printKitchenServiceSlip,
   ReceiptPayload,
   sendTestUsbPrint,
 } from '../../services/printService';
@@ -119,14 +121,58 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ state, onRefreshState 
 
   useEffect(() => {
     if (!isAuthenticated) return;
+
+    const getPrintedSet = (key: string): Set<string> => {
+      try {
+        return new Set(JSON.parse(localStorage.getItem(key) || '[]'));
+      } catch {
+        return new Set();
+      }
+    };
+    const savePrintedSet = (key: string, set: Set<string>) => {
+      localStorage.setItem(key, JSON.stringify(Array.from(set).slice(-300)));
+    };
+
     const poll = async () => {
       const health = await checkPrintBridgeHealth();
       setBridgeOnline(health.online);
+
+      await checkDeveloperLicense();
+      const synced = await syncFromClientSheet();
+      if (synced) {
+        onRefreshState();
+
+        // Auto-print Kitchen KOT & Service slips on the Cafe Laptop when remote customer orders arrive
+        if (health.online) {
+          const printedOrders = getPrintedSet('nirvana_printed_kot_ids');
+          let ordersChanged = false;
+          for (const ord of synced.orders || []) {
+            if (ord.status === 'pending' && ord.source === 'qr' && !printedOrders.has(ord.id)) {
+              printedOrders.add(ord.id);
+              ordersChanged = true;
+              void printKitchenKOT(ord);
+            }
+          }
+          if (ordersChanged) savePrintedSet('nirvana_printed_kot_ids', printedOrders);
+
+          const printedServices = getPrintedSet('nirvana_printed_srv_ids');
+          let srvChanged = false;
+          for (const srv of synced.serviceRequests || []) {
+            if (!srv.acknowledged && !printedServices.has(srv.id)) {
+              printedServices.add(srv.id);
+              srvChanged = true;
+              void printKitchenServiceSlip(srv.tableNumber, srv.type);
+            }
+          }
+          if (srvChanged) savePrintedSet('nirvana_printed_srv_ids', printedServices);
+        }
+      }
     };
+
     void poll();
-    const id = setInterval(poll, 10000);
+    const id = setInterval(poll, 6000);
     return () => clearInterval(id);
-  }, [isAuthenticated]);
+  }, [isAuthenticated, onRefreshState]);
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();

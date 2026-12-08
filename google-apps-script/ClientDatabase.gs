@@ -110,6 +110,7 @@ function doGet(e) {
     var tablesSheet = ss.getSheetByName('Tables');
     var expensesSheet = ss.getSheetByName('Expenses');
     var loyaltySheet = ss.getSheetByName('Loyalty');
+    var serviceSheet = ss.getSheetByName('ServiceRequests');
 
     var loyaltyList = readRowsAsObjects(loyaltySheet);
     var loyaltyMap = {};
@@ -125,6 +126,7 @@ function doGet(e) {
         tables: readRowsAsObjects(tablesSheet),
         expenses: readRowsAsObjects(expensesSheet),
         loyalty: loyaltyMap,
+        serviceRequests: serviceSheet ? readRowsAsObjects(serviceSheet) : [],
       })
     ).setMimeType(ContentService.MimeType.JSON);
   }

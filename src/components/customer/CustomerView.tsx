@@ -284,7 +284,14 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
       source: 'qr',
     });
 
-    void printKitchenKOT(order);
+    const kotRes = await printKitchenKOT(order);
+    if (kotRes.viaBridge) {
+      try {
+        const ids = new Set<string>(JSON.parse(localStorage.getItem('nirvana_printed_kot_ids') || '[]'));
+        ids.add(order.id);
+        localStorage.setItem('nirvana_printed_kot_ids', JSON.stringify(Array.from(ids).slice(-300)));
+      } catch {}
+    }
 
     setIsCheckoutOpen(false);
     setCart([]);
