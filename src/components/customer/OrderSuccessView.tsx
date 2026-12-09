@@ -20,7 +20,6 @@ import { REVIEW_TEMPLATES } from '../../data/initialMenu';
 import { LoyaltyProfile, OrderRecord } from '../../types';
 import { formatCurrency } from '../../utils/format';
 import { LoyaltyCard } from './LoyaltyCard';
-import { DeveloperFooter } from '../common/DeveloperFooter';
 
 interface OrderSuccessViewProps {
   order: OrderRecord;
@@ -321,7 +320,7 @@ export const OrderSuccessView: React.FC<OrderSuccessViewProps> = ({
         </div>
       </div>
 
-      <DeveloperFooter compact />
+      <div className="pb-12" />
     </div>
   );
 };

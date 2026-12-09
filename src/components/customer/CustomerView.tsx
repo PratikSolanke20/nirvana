@@ -24,9 +24,9 @@ import {
 import { printKitchenKOT, printKitchenServiceSlip } from '../../services/printService';
 import { CartItem, DiningType, LoyaltyProfile, OrderRecord, Product } from '../../types';
 import { formatCurrency } from '../../utils/format';
-import { DeveloperFooter } from '../common/DeveloperFooter';
 import { NirvanaLogo } from '../common/NirvanaLogo';
 import { CheckoutModal } from './CheckoutModal';
+import { DeveloperWatermark } from './DeveloperWatermark';
 import { DietaryIndicator } from './DietaryIndicator';
 import { LoyaltyCard } from './LoyaltyCard';
 import { OrderSuccessView } from './OrderSuccessView';
@@ -95,7 +95,8 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
               'Please place your order directly at the Cafe Nirvana counter. Thank you!'}
           </p>
         </div>
-        <DeveloperFooter compact />
+        <div />
+        <DeveloperWatermark />
       </div>
     );
   }
@@ -148,7 +149,8 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
           </div>
         </main>
 
-        <DeveloperFooter compact />
+        <div className="pb-12" />
+        <DeveloperWatermark />
       </div>
     );
   }
@@ -323,6 +325,7 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
             await printKitchenServiceSlip(activeTable.tableNumber, 'waiter');
           }}
         />
+        <DeveloperWatermark />
       </div>
     );
   }
@@ -684,8 +687,10 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
           )}
         </section>
 
-        <DeveloperFooter />
+        <div className="pb-8" />
       </main>
+
+      <DeveloperWatermark hasBottomCartBar={cartTotalCount > 0} />
 
       {/* Airy Frosted-Glass Floating Bottom Checkout Bar */}
       {cartTotalCount > 0 && (
