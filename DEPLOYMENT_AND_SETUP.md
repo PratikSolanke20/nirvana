@@ -76,3 +76,20 @@ To eliminate the Windows "Select Printer" dialog and print silently to both prin
    - Orders placed via Table QR (after 50m GPS check) or Counter POS -> auto-print Kitchen KOT (`Table No.`, `Dish`, `Qty`) on `RP3200 plus` (`192.168.1.251`).
    - Water / Call Waiter -> auto-print service slip (`WATER REQUEST` / `CALL WAITER` + `Table No.`) on `RP3200 plus`.
    - Billing -> Click **Print Bill** -> pick `Cash` / `UPI` / `Zomato` / `Swiggy` / `Uber Eats` -> **instant silent thermal print on `THERMAL`**!
+
+---
+
+## 6. Chef Kitchen Mobile App (`chef-app/`) Setup & Deployment
+The Chef app is isolated in [`chef-app/`](chef-app/) so the chef has **zero access** to Admin, Billing, Expenses, or Reports.
+
+### A. Deploy on Cloudflare Workers / Pages (Separate Worker `nirvana-chef`)
+1. In **Cloudflare Dashboard -> Workers & Pages -> Create**, connect the same `PratikSolanke20/nirvana` GitHub repository.
+2. Name the project **`nirvana-chef`** (matches `chef-app/wrangler.jsonc`).
+3. Set **Root directory (Path)** to `chef-app`, **Build command** to `npm run build`, and **Deploy command / Output directory** to `npx wrangler deploy` / `dist`.
+4. Deploy -> You get a dedicated chef link such as `https://nirvana-chef.<your-subdomain>.workers.dev`.
+
+### B. Install on Chef's Android Mobile Phone
+1. Open Chrome on the chef's Android phone and visit the deployed Chef App link (`https://nirvana-chef.<your-subdomain>.workers.dev`).
+2. Tap **"Allow All & Activate Chef Bell"** on the first-launch permission screen (grants Notifications, Audio Bell, Vibration, and Screen Wake Lock).
+3. Tap Chrome menu (`⋮`) -> **Add to Home screen -> Install** so it launches full-screen like a native app on the chef's phone!
+   *(Keep mobile media volume up and battery optimization set to "Unrestricted" for Chrome on the chef's phone.)*
