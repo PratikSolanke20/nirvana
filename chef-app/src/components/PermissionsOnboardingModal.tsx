@@ -1,11 +1,25 @@
-import React, { useState } from 'react';
-import { Bell, CheckCircle2, ShieldCheck, Smartphone, Sun, Volume2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import {
+  BatteryCharging,
+  Bell,
+  CheckCircle2,
+  ShieldCheck,
+  Smartphone,
+  Volume2,
+} from 'lucide-react';
 import { ChefPermissions } from '../types';
 import { ringKitchenBell, unlockKitchenAudio } from '../services/bellAudio';
 import {
   requestChefNotificationPermission,
   requestKitchenWakeLock,
 } from '../services/notificationService';
+import {
+  getNativeBackgroundStatus,
+  isNativeAndroid,
+  requestIgnoreBatteryOptimization,
+  startNativeBackgroundMonitor,
+  triggerTestNativeAndroidNotification,
+} from '../services/nativeKitchenBridge';
 
 interface Props {
   permissions: ChefPermissions;
@@ -24,14 +38,31 @@ export const PermissionsOnboardingModal: React.FC<Props> = ({
   const [testedBell, setTestedBell] = useState(false);
   const [localNotif, setLocalNotif] = useState(permissions.notifications);
   const [localAudio, setLocalAudio] = useState(permissions.audioUnlocked);
-  const [localWake, setLocalWake] = useState(permissions.wakeLockActive);
+  const [batteryOk, setBatteryOk] = useState(!isNativeAndroid());
   const [repeatBell, setRepeatBell] = useState(permissions.repeatBellEnabled);
 
-  const handleTestBell = async () => {
+  useEffect(() => {
+    if (!isNativeAndroid()) return;
+    getNativeBackgroundStatus().then((st) => setBatteryOk(st.batteryOptimizationIgnored));
+  }, []);
+
+  const handleTestBellAndDrawer = async () => {
     const ok = await unlockKitchenAudio();
     setLocalAudio(ok);
-    await ringKitchenBell('order');
+    if (isNativeAndroid()) {
+      await triggerTestNativeAndroidNotification();
+    } else {
+      await ringKitchenBell('order');
+    }
     setTestedBell(true);
+  };
+
+  const handleAllowBattery = async () => {
+    await requestIgnoreBatteryOptimization();
+    window.setTimeout(async () => {
+      const st = await getNativeBackgroundStatus();
+      setBatteryOk(st.batteryOptimizationIgnored);
+    }, 1000);
   };
 
   const handleEnableAll = async () => {
@@ -44,7 +75,15 @@ export const PermissionsOnboardingModal: React.FC<Props> = ({
       setLocalNotif(notifStatus);
 
       const wakeOk = await requestKitchenWakeLock();
-      setLocalWake(wakeOk);
+
+      if (isNativeAndroid()) {
+        await startNativeBackgroundMonitor();
+        const st = await getNativeBackgroundStatus();
+        setBatteryOk(st.batteryOptimizationIgnored);
+        if (!st.batteryOptimizationIgnored) {
+          await requestIgnoreBatteryOptimization();
+        }
+      }
 
       await ringKitchenBell('order');
 
@@ -62,21 +101,21 @@ export const PermissionsOnboardingModal: React.FC<Props> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/70 backdrop-blur-md p-3 sm:p-5">
-      <div className="w-full max-w-md rounded-3xl bg-[#0B162C] text-white border border-sky-400/25 shadow-2xl overflow-hidden animate-card-pop">
-        {/* Header */}
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/75 backdrop-blur-md p-3 sm:p-5">
+      <div className="w-full max-w-md rounded-3xl bg-[#0B162C] text-white border border-sky-400/30 shadow-2xl overflow-hidden animate-card-pop max-h-[94dvh] overflow-y-auto">
+        {/* Header with 3D Chef & Bell Asset */}
         <div className="px-5 pt-5 pb-4 bg-gradient-to-r from-sky-500/20 via-indigo-500/15 to-amber-500/20 border-b border-white/10">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="h-11 w-11 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center overflow-hidden">
-                <img src="/logo.png" alt="Cafe Nirvana" className="h-9 w-9 object-contain" />
+              <div className="h-14 w-14 rounded-2xl bg-[#0B162C] border border-amber-300/35 flex items-center justify-center overflow-hidden shadow-lg shadow-amber-500/15 shrink-0">
+                <img src="/chef-3d.jpg" alt="Cafe Nirvana Chef 3D" className="h-full w-full object-cover" />
               </div>
               <div>
                 <p className="text-[11px] font-bold tracking-widest uppercase text-sky-300">
-                  Chef Kitchen Setup
+                  24/7 Kitchen Engine
                 </p>
                 <h2 className="text-lg font-extrabold text-white leading-tight">
-                  Enable Live Kitchen Alerts
+                  Instant Mobile Alerts Setup
                 </h2>
               </div>
             </div>
@@ -91,21 +130,21 @@ export const PermissionsOnboardingModal: React.FC<Props> = ({
             )}
           </div>
           <p className="mt-2.5 text-xs text-slate-300 leading-relaxed">
-            Allow notifications, bell sound, and screen-awake mode so you never miss a customer dish order, water call, or waiter alert even away from the thermal printer.
+            Runs in the background even when the screen is locked or the app is closed — ringing immediately for new orders, water, and waiter calls.
           </p>
         </div>
 
         {/* Permission Checklist */}
-        <div className="p-5 space-y-3">
+        <div className="p-5 space-y-2.5">
           <div className="flex items-center justify-between gap-3 rounded-2xl bg-slate-900/90 border border-white/10 px-3.5 py-3">
             <div className="flex items-center gap-3">
               <div className="h-9 w-9 rounded-xl bg-sky-500/20 text-sky-300 flex items-center justify-center shrink-0">
                 <Bell className="w-4.5 h-4.5" />
               </div>
               <div>
-                <p className="text-sm font-bold text-white">Mobile Notifications</p>
+                <p className="text-sm font-bold text-white">Lockscreen &amp; Drawer Cards</p>
                 <p className="text-[11px] text-slate-400">
-                  Popup banners for New Orders, Water &amp; Waiter
+                  Colorful dark notification popup even when locked
                 </p>
               </div>
             </div>
@@ -113,14 +152,41 @@ export const PermissionsOnboardingModal: React.FC<Props> = ({
               className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${
                 localNotif === 'granted'
                   ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
-                  : localNotif === 'denied'
-                    ? 'bg-rose-500/20 text-rose-300 border border-rose-400/30'
-                    : 'bg-amber-500/20 text-amber-300 border border-amber-400/30'
+                  : 'bg-amber-500/20 text-amber-300 border border-amber-400/30'
               }`}
             >
-              {localNotif === 'granted' ? 'Allowed' : localNotif === 'denied' ? 'Blocked' : 'Required'}
+              {localNotif === 'granted' ? 'Allowed' : 'Required'}
             </span>
           </div>
+
+          {isNativeAndroid() && (
+            <div className="flex items-center justify-between gap-3 rounded-2xl bg-slate-900/90 border border-white/10 px-3.5 py-3">
+              <div className="flex items-center gap-3">
+                <div className="h-9 w-9 rounded-xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0">
+                  <BatteryCharging className="w-4.5 h-4.5" />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-white">Unrestricted Background Run</p>
+                  <p className="text-[11px] text-slate-400">
+                    Keeps bell live 24/7 when screen is OFF or closed
+                  </p>
+                </div>
+              </div>
+              {batteryOk ? (
+                <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+                  Allowed
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleAllowBattery}
+                  className="text-[11px] font-bold px-3 py-1.5 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/40"
+                >
+                  Allow
+                </button>
+              )}
+            </div>
+          )}
 
           <div className="flex items-center justify-between gap-3 rounded-2xl bg-slate-900/90 border border-white/10 px-3.5 py-3">
             <div className="flex items-center gap-3">
@@ -128,64 +194,41 @@ export const PermissionsOnboardingModal: React.FC<Props> = ({
                 <Volume2 className="w-4.5 h-4.5" />
               </div>
               <div>
-                <p className="text-sm font-bold text-white">Kitchen Bell &amp; Chime</p>
+                <p className="text-sm font-bold text-white">Kitchen Bell &amp; Drawer Test</p>
                 <p className="text-[11px] text-slate-400">
-                  Distinct brass bell chime rings on every new ticket
+                  {isNativeAndroid()
+                    ? 'Fires sample drawer card + rings bell chime'
+                    : 'Rings bright multi-tone brass pass bell'}
                 </p>
               </div>
             </div>
             <button
               type="button"
-              onClick={handleTestBell}
-              className="text-[11px] font-bold px-3 py-1.5 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 text-amber-200 border border-amber-400/40 transition active:scale-95"
+              onClick={handleTestBellAndDrawer}
+              className="text-[11px] font-bold px-3 py-1.5 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 text-amber-200 border border-amber-400/40 transition active:scale-95 shrink-0"
             >
-              {testedBell || localAudio ? 'Ring Again' : 'Test Bell'}
+              {testedBell || localAudio ? 'Test Again' : 'Test Alert'}
             </button>
           </div>
 
           <div className="flex items-center justify-between gap-3 rounded-2xl bg-slate-900/90 border border-white/10 px-3.5 py-3">
             <div className="flex items-center gap-3">
-              <div className="h-9 w-9 rounded-xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0">
+              <div className="h-9 w-9 rounded-xl bg-indigo-500/20 text-indigo-300 flex items-center justify-center shrink-0">
                 <Smartphone className="w-4.5 h-4.5" />
               </div>
               <div>
-                <p className="text-sm font-bold text-white">Haptic Vibration</p>
-                <p className="text-[11px] text-slate-400">
-                  Strong pulse alert in pocket during rush hours
-                </p>
+                <p className="text-sm font-bold text-white">Vibration Waveform</p>
+                <p className="text-[11px] text-slate-400">Strong tactile buzz in pocket during rush</p>
               </div>
             </div>
             <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
-              {permissions.vibrationSupported ? 'Ready' : 'Auto'}
-            </span>
-          </div>
-
-          <div className="flex items-center justify-between gap-3 rounded-2xl bg-slate-900/90 border border-white/10 px-3.5 py-3">
-            <div className="flex items-center gap-3">
-              <div className="h-9 w-9 rounded-xl bg-indigo-500/20 text-indigo-300 flex items-center justify-center shrink-0">
-                <Sun className="w-4.5 h-4.5" />
-              </div>
-              <div>
-                <p className="text-sm font-bold text-white">Keep Screen Awake</p>
-                <p className="text-[11px] text-slate-400">
-                  Prevents mobile screen sleep while Kitchen Live is open
-                </p>
-              </div>
-            </div>
-            <span
-              className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${
-                localWake
-                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
-                  : 'bg-sky-500/20 text-sky-300 border border-sky-400/30'
-              }`}
-            >
-              {localWake ? 'Active' : 'On Tap'}
+              Ready
             </span>
           </div>
 
           <label className="flex items-center justify-between rounded-2xl bg-slate-900/60 border border-white/10 px-3.5 py-2.5 cursor-pointer">
             <span className="text-xs font-medium text-slate-200">
-              Repeat bell reminder until ticket is acknowledged
+              Repeat in-app bell reminder until ticket is acknowledged
             </span>
             <input
               type="checkbox"
@@ -194,12 +237,6 @@ export const PermissionsOnboardingModal: React.FC<Props> = ({
               className="h-4 w-4 accent-emerald-500 rounded"
             />
           </label>
-
-          {localNotif === 'denied' && (
-            <p className="text-[11px] text-rose-300 bg-rose-500/10 border border-rose-400/25 rounded-xl px-3 py-2">
-              Browser notifications are blocked in site settings. Tap the lock icon in Chrome&apos;s address bar &rarr; Permissions &rarr; Allow Notifications, while in-app ringing bell remains active.
-            </p>
-          )}
         </div>
 
         {/* Action CTA */}
@@ -208,10 +245,10 @@ export const PermissionsOnboardingModal: React.FC<Props> = ({
             type="button"
             disabled={busy}
             onClick={handleEnableAll}
-            className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-extrabold text-sm tracking-wide flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/25 active:scale-[0.98] transition disabled:opacity-60"
+            className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-400 via-emerald-500 to-teal-400 hover:brightness-105 text-slate-950 font-extrabold text-sm tracking-wide flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/30 active:scale-[0.98] transition disabled:opacity-60"
           >
             <CheckCircle2 className="w-5 h-5" />
-            {busy ? 'Activating Kitchen Permissions...' : 'Allow All & Activate Chef Bell'}
+            {busy ? 'Activating Background Engine...' : 'Allow All & Start 24/7 Kitchen Bell'}
           </button>
           <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400 pt-1">
             <ShieldCheck className="w-3.5 h-3.5 text-sky-400" />

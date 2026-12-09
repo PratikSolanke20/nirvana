@@ -108,10 +108,35 @@ function readRowsAsObjects(sheet, tz) {
 function doGet(e) {
   var action = (e && e.parameter && e.parameter.action) || 'getSnapshot';
   var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var tz = ss.getSpreadsheetTimeZone() || 'Asia/Kolkata';
+
+  if (action === 'getKitchenFeed') {
+    var fastOrdersSheet = ss.getSheetByName('Orders');
+    var fastServiceSheet = ss.getSheetByName('ServiceRequests');
+    if (!fastOrdersSheet || !fastServiceSheet) {
+      setupSheets();
+      fastOrdersSheet = ss.getSheetByName('Orders');
+      fastServiceSheet = ss.getSheetByName('ServiceRequests');
+    }
+    var todayKey = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+    var allOrders = fastOrdersSheet ? readRowsAsObjects(fastOrdersSheet, tz) : [];
+    var todayOrders = allOrders.filter(function (o) {
+      return !o.dateKey || String(o.dateKey) === todayKey;
+    });
+    var allService = fastServiceSheet ? readRowsAsObjects(fastServiceSheet, tz) : [];
+    return ContentService.createTextOutput(
+      JSON.stringify({
+        ok: true,
+        fast: true,
+        orders: todayOrders,
+        serviceRequests: allService,
+      })
+    ).setMimeType(ContentService.MimeType.JSON);
+  }
+
   setupSheets();
 
   if (action === 'getSnapshot') {
-    var tz = ss.getSpreadsheetTimeZone() || 'Asia/Kolkata';
     var ordersSheet = ss.getSheetByName('Orders');
     var productsSheet = ss.getSheetByName('Products');
     var tablesSheet = ss.getSheetByName('Tables');

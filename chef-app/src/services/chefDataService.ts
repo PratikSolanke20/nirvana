@@ -33,6 +33,10 @@ function getDoneRequestsStorageKey(dateKey: string): string {
   return `nirvana_chef_done_requests_${dateKey}`;
 }
 
+function getCachedTicketsStorageKey(dateKey: string): string {
+  return `nirvana_chef_cached_tickets_${dateKey}`;
+}
+
 export function getLocallyDoneIds(kind: 'order' | 'request', dateKey = getLocalDateKey()): Set<string> {
   try {
     const key = kind === 'order' ? getDoneOrdersStorageKey(dateKey) : getDoneRequestsStorageKey(dateKey);
@@ -50,6 +54,25 @@ export function markIdLocallyDone(kind: 'order' | 'request', id: string, dateKey
     existing.add(id);
     const key = kind === 'order' ? getDoneOrdersStorageKey(dateKey) : getDoneRequestsStorageKey(dateKey);
     localStorage.setItem(key, JSON.stringify(Array.from(existing)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadCachedTicketsToday(): KitchenTicket[] {
+  try {
+    const raw = localStorage.getItem(getCachedTicketsStorageKey(getLocalDateKey()));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as KitchenTicket[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveCachedTicketsToday(tickets: KitchenTicket[]): void {
+  try {
+    localStorage.setItem(getCachedTicketsStorageKey(getLocalDateKey()), JSON.stringify(tickets));
   } catch {
     // Ignore storage quota errors
   }
@@ -94,25 +117,17 @@ function parseItems(raw: RawOrder['items']): KitchenDishItem[] {
   return [];
 }
 
-export async function fetchTodayKitchenFeed(): Promise<KitchenTicket[]> {
-  const url = `${CHEF_CONFIG.clientAppsScriptUrl}?action=getSnapshot&t=${Date.now()}`;
-  const res = await fetch(url, { method: 'GET', cache: 'no-store' });
-  if (!res.ok) {
-    throw new Error(`Kitchen sync failed (${res.status})`);
-  }
-  const data = (await res.json()) as {
-    ok?: boolean;
+export function parseSnapshotPayloadToTickets(
+  data: {
     orders?: RawOrder[];
     serviceRequests?: RawServiceRequest[];
-  };
-
-  if (!data.ok) {
-    throw new Error('Kitchen feed returned an invalid response.');
-  }
-
+  },
+  extraDoneIds: string[] = []
+): KitchenTicket[] {
   const todayKey = getLocalDateKey();
   const doneOrderIds = getLocallyDoneIds('order', todayKey);
   const doneReqIds = getLocallyDoneIds('request', todayKey);
+  const nativeDoneSet = new Set(extraDoneIds);
 
   const orderTickets: KitchenTicket[] = (data.orders || [])
     .map((o) => {
@@ -123,8 +138,9 @@ export async function fetchTodayKitchenFeed(): Promise<KitchenTicket[]> {
       const diningType: DiningType =
         String(o.diningType || 'dine-in').toLowerCase() === 'takeaway' ? 'takeaway' : 'dine-in';
 
+      const idStr = String(o.id);
       return {
-        id: String(o.id),
+        id: idStr,
         kind: 'order' as const,
         tableNumber: Number(o.tableNumber || 1),
         diningType,
@@ -134,7 +150,10 @@ export async function fetchTodayKitchenFeed(): Promise<KitchenTicket[]> {
         totalQuantity,
         createdAt,
         dateKey,
-        done: doneOrderIds.has(String(o.id)) || String(o.status || '').toLowerCase() === 'completed',
+        done:
+          doneOrderIds.has(idStr) ||
+          nativeDoneSet.has(idStr) ||
+          String(o.status || '').toLowerCase() === 'completed',
       };
     })
     .filter((t) => t.dateKey === todayKey);
@@ -144,15 +163,16 @@ export async function fetchTodayKitchenFeed(): Promise<KitchenTicket[]> {
       const createdAt = r.createdAt || new Date().toISOString();
       const dateKey = normalizeDateKey(undefined, createdAt);
       const ack = parseBool(r.acknowledged);
+      const idStr = String(r.id);
       return {
-        id: String(r.id),
+        id: idStr,
         kind: r.type === 'water' ? ('water' as const) : ('waiter' as const),
         tableNumber: Number(r.tableNumber || 1),
         items: [],
         totalQuantity: 1,
         createdAt,
         dateKey,
-        done: ack || doneReqIds.has(String(r.id)),
+        done: ack || doneReqIds.has(idStr) || nativeDoneSet.has(idStr),
       };
     })
     .filter((t) => t.dateKey === todayKey);
@@ -160,6 +180,46 @@ export async function fetchTodayKitchenFeed(): Promise<KitchenTicket[]> {
   return [...requestTickets, ...orderTickets].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
+}
+
+let preferFastKitchenFeed = true;
+
+export async function fetchTodayKitchenFeed(extraDoneIds: string[] = []): Promise<KitchenTicket[]> {
+  const action = preferFastKitchenFeed ? 'getKitchenFeed' : 'getSnapshot';
+  const url = `${CHEF_CONFIG.clientAppsScriptUrl}?action=${action}&t=${Date.now()}`;
+  const res = await fetch(url, { method: 'GET', cache: 'no-store' });
+  if (!res.ok) {
+    throw new Error(`Kitchen sync failed (${res.status})`);
+  }
+  let data = (await res.json()) as {
+    ok?: boolean;
+    orders?: RawOrder[];
+    serviceRequests?: RawServiceRequest[];
+  };
+
+  if (preferFastKitchenFeed && !Array.isArray(data.orders)) {
+    preferFastKitchenFeed = false;
+    const fallbackRes = await fetch(
+      `${CHEF_CONFIG.clientAppsScriptUrl}?action=getSnapshot&t=${Date.now()}`,
+      { method: 'GET', cache: 'no-store' }
+    );
+    if (!fallbackRes.ok) {
+      throw new Error(`Kitchen sync failed (${fallbackRes.status})`);
+    }
+    data = (await fallbackRes.json()) as {
+      ok?: boolean;
+      orders?: RawOrder[];
+      serviceRequests?: RawServiceRequest[];
+    };
+  }
+
+  if (!data.ok) {
+    throw new Error('Kitchen feed returned an invalid response.');
+  }
+
+  const tickets = parseSnapshotPayloadToTickets(data, extraDoneIds);
+  saveCachedTicketsToday(tickets);
+  return tickets;
 }
 
 export async function acknowledgeServiceAlertRemote(id: string): Promise<void> {

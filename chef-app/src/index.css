@@ -3,10 +3,19 @@
 @layer base {
   body {
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
-    background: linear-gradient(160deg, #eff6ff 0%, #f5f3ff 48%, #fff4ec 100%);
-    color: #0f172a;
     min-height: 100dvh;
     -webkit-tap-highlight-color: transparent;
+    transition: background-color 0.25s ease, color 0.25s ease;
+  }
+
+  body.theme-light {
+    background: linear-gradient(160deg, #eff6ff 0%, #f5f3ff 48%, #fff4ec 100%);
+    color: #0f172a;
+  }
+
+  body.theme-dark {
+    background: radial-gradient(circle at top right, #172554 0%, #070d1d 46%, #040814 100%);
+    color: #f8fafc;
   }
 
   h1, h2, h3, .font-display {
