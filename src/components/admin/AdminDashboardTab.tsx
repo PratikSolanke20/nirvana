@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   BellRing,
-  Calendar,
   CheckCircle2,
   Droplets,
   IndianRupee,
@@ -12,6 +11,12 @@ import {
 import { acknowledgeServiceRequest, NirvanaState } from '../../services/dataStore';
 import { PaymentMethod } from '../../types';
 import { formatCurrency, formatTime12h, getLocalDateKey } from '../../utils/format';
+import {
+  createDefaultPeriodFilter,
+  matchesPeriodFilter,
+  PeriodFilterBar,
+  PeriodFilterValue,
+} from './PeriodFilterBar';
 
 interface AdminDashboardTabProps {
   state: NirvanaState;
@@ -33,22 +38,13 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
   onRefreshState,
 }) => {
   const todayKey = getLocalDateKey();
-  const [filterMode, setFilterMode] = useState<FilterMode>('today');
-  const [selectedDay, setSelectedDay] = useState(todayKey);
-  const [selectedMonth, setSelectedMonth] = useState(todayKey.slice(0, 7)); // YYYY-MM
-  const [selectedYear, setSelectedYear] = useState(todayKey.slice(0, 4)); // YYYY
-
-  const matchesFilter = (dateKey: string) => {
-    if (filterMode === 'today') return dateKey === todayKey;
-    if (filterMode === 'day') return dateKey === selectedDay;
-    if (filterMode === 'month') return dateKey.startsWith(selectedMonth);
-    if (filterMode === 'year') return dateKey.startsWith(selectedYear);
-    return true;
-  };
+  const [periodFilter, setPeriodFilter] = useState<PeriodFilterValue>(() =>
+    createDefaultPeriodFilter()
+  );
 
   const filteredOrders = useMemo(
-    () => state.orders.filter((o) => matchesFilter(o.dateKey)),
-    [state.orders, filterMode, selectedDay, selectedMonth, selectedYear, todayKey]
+    () => state.orders.filter((o) => matchesPeriodFilter(o.dateKey, periodFilter)),
+    [state.orders, periodFilter]
   );
 
   // Group multi-student / same-table orders sharing a tableSessionId into one horizontal row
@@ -67,8 +63,8 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
   }, [filteredOrders]);
 
   const filteredExpenses = useMemo(
-    () => state.expenses.filter((e) => matchesFilter(e.dateKey)),
-    [state.expenses, filterMode, selectedDay, selectedMonth, selectedYear, todayKey]
+    () => state.expenses.filter((e) => matchesPeriodFilter(e.dateKey, periodFilter)),
+    [state.expenses, periodFilter]
   );
 
   const completedOrders = filteredOrders.filter((o) => o.status === 'completed');
@@ -119,7 +115,11 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
     }>;
   }, [paymentBreakdown]);
 
-  const unacknowledgedRequests = state.serviceRequests.filter((r) => !r.acknowledged);
+  // Show ONLY today's unacknowledged Water / Call Waiter requests
+  const unacknowledgedRequests = state.serviceRequests.filter((r) => {
+    if (r.acknowledged) return false;
+    return getLocalDateKey(new Date(r.createdAt)) === todayKey;
+  });
 
   return (
     <div className="space-y-6">
@@ -161,58 +161,12 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
         </div>
       )}
 
-      {/* Period Filter Bar */}
+      {/* 5-Mode Period Filter Bar (Matches Reports) */}
       <div className="glass-panel rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Calendar className="h-4 w-4 text-[#5B95E0]" />
-          <span className="font-display font-bold text-sm text-[#1C1B29]">
-            Analytics Filter:
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {(['today', 'day', 'month', 'year'] as FilterMode[]).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => setFilterMode(mode)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-bold capitalize transition-all cursor-pointer ${
-                filterMode === mode
-                  ? 'bg-[#1C1B29] text-white shadow-sm'
-                  : 'bg-white/80 text-[#4D4B63] hover:bg-white'
-              }`}
-            >
-              {mode === 'today' ? "Today's" : mode}
-            </button>
-          ))}
-
-          {filterMode === 'day' && (
-            <input
-              type="date"
-              value={selectedDay}
-              onChange={(e) => setSelectedDay(e.target.value)}
-              className="px-3 py-1.5 rounded-full bg-white border border-[#E9E8F8] text-xs font-semibold text-[#1C1B29]"
-            />
-          )}
-          {filterMode === 'month' && (
-            <input
-              type="month"
-              value={selectedMonth}
-              onChange={(e) => setSelectedMonth(e.target.value)}
-              className="px-3 py-1.5 rounded-full bg-white border border-[#E9E8F8] text-xs font-semibold text-[#1C1B29]"
-            />
-          )}
-          {filterMode === 'year' && (
-            <input
-              type="number"
-              min={2024}
-              max={2035}
-              value={selectedYear}
-              onChange={(e) => setSelectedYear(e.target.value)}
-              className="w-24 px-3 py-1.5 rounded-full bg-white border border-[#E9E8F8] text-xs font-semibold text-[#1C1B29]"
-            />
-          )}
-        </div>
+        <span className="font-display font-bold text-sm text-[#1C1B29]">
+          Analytics Filter:
+        </span>
+        <PeriodFilterBar value={periodFilter} onChange={setPeriodFilter} />
       </div>
 
       {/* Top Row: 4 Rounded Square Flash Cards (Net Sale, Net Expense, Net Profit, Payment Methods Pie Chart) */}

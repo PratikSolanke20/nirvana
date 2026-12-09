@@ -22,13 +22,8 @@ import {
   NirvanaState,
   syncFromClientSheet,
 } from '../../services/dataStore';
-import {
-  checkPrintBridgeHealth,
-  printKitchenKOT,
-  printKitchenServiceSlip,
-  ReceiptPayload,
-  sendTestUsbPrint,
-} from '../../services/printService';
+import { ReceiptPayload, checkPrintBridgeHealth, printKitchenKOT, printKitchenServiceSlip, sendTestUsbPrint } from '../../services/printService';
+import { getLocalDateKey } from '../../utils/format';
 import { DeveloperFooter } from '../common/DeveloperFooter';
 import { NirvanaLogo } from '../common/NirvanaLogo';
 import { AdminDashboardTab } from './AdminDashboardTab';
@@ -143,9 +138,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ state, onRefreshState 
           if (ordersChanged) savePrintedSet('nirvana_printed_kot_ids', printedOrders);
 
           const printedServices = getPrintedSet('nirvana_printed_srv_ids');
+          const todayKey = getLocalDateKey();
           let srvChanged = false;
           for (const srv of synced.serviceRequests || []) {
-            if (!srv.acknowledged && !printedServices.has(srv.id)) {
+            const isToday = getLocalDateKey(new Date(srv.createdAt)) === todayKey;
+            if (isToday && !srv.acknowledged && !printedServices.has(srv.id)) {
               printedServices.add(srv.id);
               srvChanged = true;
               void printKitchenServiceSlip(srv.tableNumber, srv.type);

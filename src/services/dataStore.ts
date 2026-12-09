@@ -202,16 +202,30 @@ function normalizeLoyaltyMap(rawMap: Record<string, unknown>): Record<string, Lo
   return out;
 }
 
+const ACK_SRV_KEY = 'nirvana_ack_srv_ids';
+
+function getLocalAckSet(): Set<string> {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(ACK_SRV_KEY) || '[]'));
+  } catch {
+    return new Set();
+  }
+}
+
 function normalizeServiceRequests(rawList: unknown[]): ServiceRequest[] {
+  const localAcked = getLocalAckSet();
   return rawList
     .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
-    .map((s): ServiceRequest => ({
-      id: String(s.id || ''),
-      tableNumber: Number(s.tableNumber) || 1,
-      type: String(s.type || 'water') === 'waiter' ? 'waiter' : 'water',
-      createdAt: s.createdAt ? new Date(String(s.createdAt)).toISOString() : new Date().toISOString(),
-      acknowledged: parseBool(s.acknowledged, false),
-    }));
+    .map((s): ServiceRequest => {
+      const id = String(s.id || '');
+      return {
+        id,
+        tableNumber: Number(s.tableNumber) || 1,
+        type: String(s.type || 'water') === 'waiter' ? 'waiter' : 'water',
+        createdAt: s.createdAt ? new Date(String(s.createdAt)).toISOString() : new Date().toISOString(),
+        acknowledged: parseBool(s.acknowledged, false) || localAcked.has(id),
+      };
+    });
 }
 
 export function loadState(): NirvanaState {
@@ -654,6 +668,10 @@ export function logServiceRequestInStore(tableNumber: number, type: 'water' | 'w
 }
 
 export function acknowledgeServiceRequest(requestId: string): NirvanaState {
+  const localAcked = getLocalAckSet();
+  localAcked.add(requestId);
+  localStorage.setItem(ACK_SRV_KEY, JSON.stringify(Array.from(localAcked).slice(-400)));
+
   const state = loadState();
   const nextState = {
     ...state,
@@ -662,5 +680,6 @@ export function acknowledgeServiceRequest(requestId: string): NirvanaState {
     ),
   };
   saveState(nextState);
+  void postToClientSheet('acknowledgeServiceRequest', { id: requestId });
   return nextState;
 }

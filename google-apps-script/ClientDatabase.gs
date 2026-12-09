@@ -253,6 +253,20 @@ function doPost(e) {
     deleteRowById(ss.getSheetByName('Tables'), 'id', payload.tableId);
   } else if (action === 'logServiceRequest') {
     upsertRowById(ss.getSheetByName('ServiceRequests'), 'id', payload);
+  } else if (action === 'acknowledgeServiceRequest') {
+    var srvSheet = ss.getSheetByName('ServiceRequests');
+    if (srvSheet) {
+      var sData = srvSheet.getDataRange().getValues();
+      var sHeaders = sData[0];
+      var sIdCol = sHeaders.indexOf('id');
+      var ackCol = sHeaders.indexOf('acknowledged');
+      for (var sr = 1; sr < sData.length; sr++) {
+        if (String(sData[sr][sIdCol]) === String(payload.id)) {
+          srvSheet.getRange(sr + 1, ackCol + 1).setValue(true);
+          break;
+        }
+      }
+    }
   }
 
   return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(

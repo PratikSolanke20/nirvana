@@ -2,38 +2,31 @@ import React, { useMemo, useState } from 'react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
-import { Calendar, ChevronDown, Download, FileSpreadsheet, FileText } from 'lucide-react';
+import { ChevronDown, Download, FileSpreadsheet, FileText } from 'lucide-react';
 import { NirvanaState } from '../../services/dataStore';
 import { formatCurrency, formatDisplayDate, getLocalDateKey } from '../../utils/format';
+import {
+  createDefaultPeriodFilter,
+  matchesPeriodFilter,
+  PeriodFilterBar,
+  PeriodFilterValue,
+} from './PeriodFilterBar';
 
 interface ReportsTabProps {
   state: NirvanaState;
 }
 
-type ReportFilterMode = 'today' | 'single' | 'range' | 'month' | 'year';
-
 export const ReportsTab: React.FC<ReportsTabProps> = ({ state }) => {
   const todayKey = getLocalDateKey();
-  const [filterMode, setFilterMode] = useState<ReportFilterMode>('today');
-  const [singleDate, setSingleDate] = useState(todayKey);
-  const [fromDate, setFromDate] = useState(todayKey);
-  const [toDate, setToDate] = useState(todayKey);
-  const [selectedMonth, setSelectedMonth] = useState(todayKey.slice(0, 7));
-  const [selectedYear, setSelectedYear] = useState(todayKey.slice(0, 4));
+  const [periodFilter, setPeriodFilter] = useState<PeriodFilterValue>(() =>
+    createDefaultPeriodFilter()
+  );
   const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
 
-  const filteredOrders = useMemo(() => {
-    return state.orders.filter((order) => {
-      if (filterMode === 'today') return order.dateKey === todayKey;
-      if (filterMode === 'single') return order.dateKey === singleDate;
-      if (filterMode === 'range') {
-        return order.dateKey >= fromDate && order.dateKey <= toDate;
-      }
-      if (filterMode === 'month') return order.dateKey.startsWith(selectedMonth);
-      if (filterMode === 'year') return order.dateKey.startsWith(selectedYear);
-      return true;
-    });
-  }, [state.orders, filterMode, todayKey, singleDate, fromDate, toDate, selectedMonth, selectedYear]);
+  const filteredOrders = useMemo(
+    () => state.orders.filter((order) => matchesPeriodFilter(order.dateKey, periodFilter)),
+    [state.orders, periodFilter]
+  );
 
   const rowsForExport = useMemo(() => {
     return filteredOrders.map((o, idx) => ({
@@ -142,85 +135,14 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({ state }) => {
     <div className="space-y-5">
       {/* Top Bar: Left Multi-mode Filter, Right Download Data Dropdown */}
       <div className="glass-panel rounded-3xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 relative z-20">
-        <div className="flex flex-wrap items-center gap-2">
-          <Calendar className="h-4 w-4 text-[#5B95E0] mr-1" />
-          {(
-            [
-              { id: 'today', label: 'Today' },
-              { id: 'single', label: 'Single Date' },
-              { id: 'range', label: 'Date Range' },
-              { id: 'month', label: 'Month' },
-              { id: 'year', label: 'Year' },
-            ] as Array<{ id: ReportFilterMode; label: string }>
-          ).map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              onClick={() => setFilterMode(m.id)}
-              className={`px-3 py-1.5 rounded-full text-xs font-bold cursor-pointer ${
-                filterMode === m.id
-                  ? 'bg-[#1C1B29] text-white'
-                  : 'bg-white/85 text-[#4D4B63] hover:bg-white'
-              }`}
-            >
-              {m.label}
-            </button>
-          ))}
-
-          {filterMode === 'single' && (
-            <input
-              type="date"
-              value={singleDate}
-              onChange={(e) => setSingleDate(e.target.value)}
-              className="px-3 py-1.5 rounded-full bg-white border border-[#E9E8F8] text-xs font-bold"
-            />
-          )}
-
-          {filterMode === 'range' && (
-            <div className="flex items-center gap-1.5">
-              <input
-                type="date"
-                value={fromDate}
-                onChange={(e) => setFromDate(e.target.value)}
-                className="px-3 py-1.5 rounded-full bg-white border border-[#E9E8F8] text-xs font-bold"
-              />
-              <span className="text-xs font-bold text-[#7B7894]">to</span>
-              <input
-                type="date"
-                value={toDate}
-                onChange={(e) => setToDate(e.target.value)}
-                className="px-3 py-1.5 rounded-full bg-white border border-[#E9E8F8] text-xs font-bold"
-              />
-            </div>
-          )}
-
-          {filterMode === 'month' && (
-            <input
-              type="month"
-              value={selectedMonth}
-              onChange={(e) => setSelectedMonth(e.target.value)}
-              className="px-3 py-1.5 rounded-full bg-white border border-[#E9E8F8] text-xs font-bold"
-            />
-          )}
-
-          {filterMode === 'year' && (
-            <input
-              type="number"
-              min={2024}
-              max={2035}
-              value={selectedYear}
-              onChange={(e) => setSelectedYear(e.target.value)}
-              className="w-24 px-3 py-1.5 rounded-full bg-white border border-[#E9E8F8] text-xs font-bold"
-            />
-          )}
-        </div>
+        <PeriodFilterBar value={periodFilter} onChange={setPeriodFilter} />
 
         {/* Download Data Dropdown CTA */}
         <div className="relative self-end lg:self-auto">
           <button
             type="button"
             onClick={() => setDownloadMenuOpen((prev) => !prev)}
-            className="px-5 py-2.5 rounded-full bg-gradient-to-r from-[#8DB9F0] to-[#F5B69E] text-[#1C1B29] text-xs font-extrabold inline-flex items-center gap-2 shadow-md cursor-pointer"
+            className="px-5 py-2.5 rounded-full bg-gradient-to-r from-[#4A78D0] to-[#6596EB] text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-md cursor-pointer"
           >
             <Download className="h-4 w-4" />
             <span>Download Data</span>
