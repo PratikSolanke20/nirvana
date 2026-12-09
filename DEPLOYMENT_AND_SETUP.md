@@ -89,7 +89,14 @@ The Chef app is isolated in [`chef-app/`](chef-app/) so the chef has **zero acce
 4. Deploy -> You get a dedicated chef link such as `https://nirvana-chef.<your-subdomain>.workers.dev`.
 
 ### B. Install on Chef's Android Mobile Phone
+
+**Option 1 — Direct APK File (Send via WhatsApp):**
+1. Send [`chef-app/release/Cafe-Nirvana-Chef.apk`](chef-app/release/Cafe-Nirvana-Chef.apk) (~3.97 MB) to the chef's phone on WhatsApp.
+2. Tap the APK on WhatsApp -> tap **Install** (allow "Install unknown apps" from WhatsApp once if prompted).
+3. Open **Cafe Nirvana Chef** -> tap **"Allow All & Activate Chef Bell"** to grant native Android notifications & bell sound!
+
+**Option 2 — Chrome PWA Install (from Cloudflare link):**
 1. Open Chrome on the chef's Android phone and visit the deployed Chef App link (`https://nirvana-chef.<your-subdomain>.workers.dev`).
 2. Tap **"Allow All & Activate Chef Bell"** on the first-launch permission screen (grants Notifications, Audio Bell, Vibration, and Screen Wake Lock).
 3. Tap Chrome menu (`⋮`) -> **Add to Home screen -> Install** so it launches full-screen like a native app on the chef's phone!
-   *(Keep mobile media volume up and battery optimization set to "Unrestricted" for Chrome on the chef's phone.)*
+   *(Keep mobile media/notification volume up and battery optimization set to "Unrestricted" on the chef's phone.)*

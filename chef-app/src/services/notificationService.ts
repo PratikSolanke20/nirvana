@@ -1,9 +1,52 @@
+import { Capacitor } from '@capacitor/core';
+import { LocalNotifications } from '@capacitor/local-notifications';
 import { KitchenTicket } from '../types';
 
 let swRegistration: ServiceWorkerRegistration | null = null;
 let wakeLockSentinel: WakeLockSentinel | null = null;
+let nativeChannelInitialized = false;
+
+export function isNativeAndroidApp(): boolean {
+  return Capacitor.isNativePlatform();
+}
+
+async function ensureNativeChannel(): Promise<void> {
+  if (!isNativeAndroidApp() || nativeChannelInitialized) return;
+  nativeChannelInitialized = true;
+  try {
+    await LocalNotifications.createChannel({
+      id: 'cafe_nirvana_kitchen',
+      name: 'Kitchen Orders & Table Alerts',
+      description: 'Urgent bell alerts for new customer orders, water, and waiter calls',
+      importance: 5,
+      visibility: 1,
+      sound: 'kitchen_bell.wav',
+      vibration: true,
+      lights: true,
+      lightColor: '#10B981',
+    });
+
+    await LocalNotifications.registerActionTypes({
+      types: [
+        {
+          id: 'KITCHEN_TICKET_ACTIONS',
+          actions: [
+            { id: 'mark-done', title: '✓ MARK PREPARED', foreground: true },
+            { id: 'dismiss', title: '✕ DISMISS', destructive: true, foreground: false },
+          ],
+        },
+      ],
+    });
+  } catch {
+    // Channel may already exist on older Android OS versions
+  }
+}
 
 export async function registerChefServiceWorker(): Promise<ServiceWorkerRegistration | null> {
+  if (isNativeAndroidApp()) {
+    await ensureNativeChannel();
+    return null;
+  }
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
     return null;
   }
@@ -16,13 +59,41 @@ export async function registerChefServiceWorker(): Promise<ServiceWorkerRegistra
 }
 
 export function getNotificationPermissionState(): NotificationPermission | 'unsupported' {
+  if (isNativeAndroidApp()) {
+    return 'default';
+  }
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return 'unsupported';
   }
   return Notification.permission;
 }
 
+export async function checkNotificationPermissionAsync(): Promise<NotificationPermission | 'unsupported'> {
+  if (isNativeAndroidApp()) {
+    try {
+      const status = await LocalNotifications.checkPermissions();
+      if (status.display === 'granted') return 'granted';
+      if (status.display === 'denied') return 'denied';
+      return 'default';
+    } catch {
+      return 'default';
+    }
+  }
+  return getNotificationPermissionState();
+}
+
 export async function requestChefNotificationPermission(): Promise<NotificationPermission | 'unsupported'> {
+  if (isNativeAndroidApp()) {
+    try {
+      await ensureNativeChannel();
+      const res = await LocalNotifications.requestPermissions();
+      if (res.display === 'granted') return 'granted';
+      if (res.display === 'denied') return 'denied';
+      return 'default';
+    } catch {
+      return 'default';
+    }
+  }
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return 'unsupported';
   }
@@ -30,6 +101,24 @@ export async function requestChefNotificationPermission(): Promise<NotificationP
     return await Notification.requestPermission();
   } catch {
     return Notification.permission;
+  }
+}
+
+export async function subscribeNativeNotificationActions(
+  onAction: (actionId: string, ticketId: string) => void
+): Promise<() => void> {
+  if (!isNativeAndroidApp()) return () => {};
+  try {
+    const handle = await LocalNotifications.addListener('localNotificationActionPerformed', (event) => {
+      const ticketId = event.notification?.extra?.ticketId as string | undefined;
+      if (!ticketId) return;
+      onAction(event.actionId || 'tap', ticketId);
+    });
+    return () => {
+      handle.remove();
+    };
+  } catch {
+    return () => {};
   }
 }
 
@@ -83,10 +172,15 @@ function buildNotificationBody(ticket: KitchenTicket): string {
   return `${mode} • ${summary}`;
 }
 
-export async function pushSystemKitchenNotification(ticket: KitchenTicket): Promise<void> {
-  if (typeof window === 'undefined' || !('Notification' in window)) return;
-  if (Notification.permission !== 'granted') return;
+function hashTicketToIntId(ticketId: string): number {
+  let hash = 0;
+  for (let i = 0; i < ticketId.length; i++) {
+    hash = (hash * 31 + ticketId.charCodeAt(i)) | 0;
+  }
+  return Math.abs(hash) % 2000000000 || 1;
+}
 
+export async function pushSystemKitchenNotification(ticket: KitchenTicket): Promise<void> {
   const title =
     ticket.kind === 'water'
       ? `WATER REQUEST • Table ${String(ticket.tableNumber).padStart(2, '0')}`
@@ -95,6 +189,40 @@ export async function pushSystemKitchenNotification(ticket: KitchenTicket): Prom
         : `${ticket.isAddOn ? 'ADD-ON ' : ''}NEW ORDER • Table ${String(ticket.tableNumber).padStart(2, '0')}`;
 
   const body = buildNotificationBody(ticket);
+
+  if (isNativeAndroidApp()) {
+    try {
+      await ensureNativeChannel();
+      const perm = await LocalNotifications.checkPermissions();
+      if (perm.display !== 'granted') return;
+
+      await LocalNotifications.schedule({
+        notifications: [
+          {
+            id: hashTicketToIntId(`${ticket.kind}-${ticket.id}`),
+            title,
+            body,
+            largeBody: body,
+            channelId: 'cafe_nirvana_kitchen',
+            sound: 'kitchen_bell.wav',
+            actionTypeId: 'KITCHEN_TICKET_ACTIONS',
+            extra: {
+              ticketId: ticket.id,
+              kind: ticket.kind,
+              tableNumber: ticket.tableNumber,
+            },
+          },
+        ],
+      });
+    } catch {
+      // Ignore native scheduling failure
+    }
+    return;
+  }
+
+  if (typeof window === 'undefined' || !('Notification' in window)) return;
+  if (Notification.permission !== 'granted') return;
+
   const options: NotificationOptions & {
     vibrate?: number[];
     renotify?: boolean;
@@ -136,6 +264,6 @@ export async function pushSystemKitchenNotification(ticket: KitchenTicket): Prom
       requireInteraction: true,
     });
   } catch {
-    // Ignore when blocked in certain mobile webviews without SW
+    // Ignore when blocked
   }
 }

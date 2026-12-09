@@ -22,12 +22,14 @@ import {
   unlockKitchenAudio,
 } from './services/bellAudio';
 import {
+  checkNotificationPermissionAsync,
   getNotificationPermissionState,
   isWakeLockCurrentlyActive,
   pushSystemKitchenNotification,
   registerChefServiceWorker,
   releaseKitchenWakeLock,
   requestKitchenWakeLock,
+  subscribeNativeNotificationActions,
 } from './services/notificationService';
 import {
   acknowledgeServiceAlertRemote,
@@ -95,9 +97,12 @@ export function App() {
     return () => window.removeEventListener('pointerdown', handleFirstTap);
   }, [permissions.audioUnlocked, permissions.wakeLockEnabled, permissions.wakeLockActive]);
 
-  // Register Service Worker & re-acquire Wake Lock when returning to foreground
+  // Register Service Worker / Native channel & sync notification permissions
   useEffect(() => {
     registerChefServiceWorker();
+    checkNotificationPermissionAsync().then((notif) => {
+      setPermissions((prev) => ({ ...prev, notifications: notif }));
+    });
     const handleVisibility = async () => {
       if (document.visibilityState === 'visible' && permissions.wakeLockEnabled) {
         const active = await requestKitchenWakeLock();
@@ -125,7 +130,22 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!('serviceWorker' in navigator)) return;
+    let cleanupNative: (() => void) | undefined;
+    subscribeNativeNotificationActions((actionId, ticketId) => {
+      const matched = tickets.find((t) => t.id === ticketId);
+      if (!matched) return;
+      if (actionId === 'mark-done') {
+        handleMarkDone(matched);
+      } else if (actionId === 'dismiss') {
+        handleDismissPopup(matched);
+      }
+    }).then((fn) => {
+      cleanupNative = fn;
+    });
+
+    if (!('serviceWorker' in navigator)) {
+      return () => cleanupNative?.();
+    }
     const onSwMessage = (event: MessageEvent) => {
       const msg = event.data as {
         type?: string;
@@ -142,7 +162,10 @@ export function App() {
       }
     };
     navigator.serviceWorker.addEventListener('message', onSwMessage);
-    return () => navigator.serviceWorker.removeEventListener('message', onSwMessage);
+    return () => {
+      cleanupNative?.();
+      navigator.serviceWorker.removeEventListener('message', onSwMessage);
+    };
   }, [tickets, handleMarkDone, handleDismissPopup]);
 
   // Fetch today's feed & trigger bell + OS notification + popup card for new arrivals
