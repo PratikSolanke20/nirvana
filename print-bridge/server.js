@@ -30,7 +30,8 @@ const FONT_A = Buffer.from([ESC, 0x4d, 0x00]);
 const FONT_B = Buffer.from([ESC, 0x4d, 0x01]); // Smaller compact receipt font (9 dots/char)
 const LEFT_MARGIN_CENTERED = Buffer.from([GS, 0x4c, 36, 0]); // ~4.5mm left margin to center 50-char Font B across 7.4cm paper
 const LEFT_MARGIN_ZERO = Buffer.from([GS, 0x4c, 0, 0]);
-const DOUBLE_SIZE = Buffer.from([GS, 0x21, 0x11]);
+const DOUBLE_SIZE = Buffer.from([GS, 0x21, 0x11]); // 2x Width & 2x Height
+const DOUBLE_HEIGHT = Buffer.from([GS, 0x21, 0x01]); // 1x Width & 2x Height (bold tall kitchen readable text)
 const NORMAL_SIZE = Buffer.from([GS, 0x21, 0x00]);
 const CUT_PAPER = Buffer.from([GS, 0x56, 0x41, 0x10]);
 
@@ -221,34 +222,48 @@ function wrapLine(text, width) {
 }
 
 function formatKitchenKot(payload) {
-  // 50-char Font B centered cleanly inside 7.4cm paper
+  // High-visibility Kitchen KOT: 2x header + Bold Double-Height (6mm tall) Dish & Qty for effortless reading
   const head = `TABLE ${String(payload.tableNumber).padStart(2, '0')} (${payload.diningType})`;
   const title = payload.isAddOn ? 'ADD-ON KITCHEN ORDER' : 'KITCHEN ORDER';
-  const itemsLines = payload.items.map(
-    (it) => `${padRight(it.name, 42)} x ${padLeft(it.quantity, 5)}`
-  );
+  const lineWidth = 40; // Font A width on 7.4cm paper
+
+  const itemBlocks = [];
+  for (const it of payload.items || []) {
+    const qtyTag = ` x ${it.quantity}`;
+    const nameLines = wrapLine(it.name, lineWidth - qtyTag.length - 1);
+    const firstLine = `${padRight(nameLines[0] || '', lineWidth - qtyTag.length)}${qtyTag}`;
+    itemBlocks.push(Buffer.from(firstLine + '\n', 'utf8'));
+    for (let i = 1; i < nameLines.length; i++) {
+      itemBlocks.push(Buffer.from(`  ${nameLines[i]}\n`, 'utf8'));
+    }
+  }
 
   return Buffer.concat([
     INIT,
     LEFT_MARGIN_ZERO,
     ALIGN_CENTER,
+    FONT_A,
     BOLD_ON,
     DOUBLE_SIZE,
-    Buffer.from(`${title}\n${head}\n`, 'utf8'),
+    Buffer.from(`${title}\n`, 'utf8'),
+    Buffer.from(`${head}\n`, 'utf8'),
     NORMAL_SIZE,
     BOLD_OFF,
-    FONT_B,
     Buffer.from(`Time: ${payload.time}\n`, 'utf8'),
-    LEFT_MARGIN_CENTERED,
     ALIGN_LEFT,
-    Buffer.from('--------------------------------------------------\n', 'utf8'),
+    Buffer.from('========================================\n', 'utf8'),
     BOLD_ON,
-    Buffer.from('DISH                                          QTY\n', 'utf8'),
+    DOUBLE_HEIGHT,
+    Buffer.from(`${padRight('DISH', 34)}${padLeft('QTY', 6)}\n`, 'utf8'),
+    NORMAL_SIZE,
     BOLD_OFF,
-    Buffer.from('--------------------------------------------------\n', 'utf8'),
-    Buffer.from(itemsLines.join('\n') + '\n', 'utf8'),
-    Buffer.from('==================================================\n\n\n', 'utf8'),
-    LEFT_MARGIN_ZERO,
+    Buffer.from('----------------------------------------\n', 'utf8'),
+    BOLD_ON,
+    DOUBLE_HEIGHT,
+    ...itemBlocks,
+    NORMAL_SIZE,
+    BOLD_OFF,
+    Buffer.from('========================================\n\n\n\n', 'utf8'),
     CUT_PAPER,
   ]);
 }

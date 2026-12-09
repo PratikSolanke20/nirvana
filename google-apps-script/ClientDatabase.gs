@@ -80,7 +80,7 @@ function getOrCreateSheet(ss, name, headers) {
   return sheet;
 }
 
-function readRowsAsObjects(sheet) {
+function readRowsAsObjects(sheet, tz) {
   var data = sheet.getDataRange().getValues();
   if (data.length <= 1) return [];
   var headers = data[0];
@@ -88,7 +88,13 @@ function readRowsAsObjects(sheet) {
     var obj = {};
     headers.forEach(function (h, idx) {
       var val = row[idx];
-      if (typeof val === 'string' && (val.charAt(0) === '[' || val.charAt(0) === '{')) {
+      if (val instanceof Date) {
+        if (h === 'dateKey') {
+          val = Utilities.formatDate(val, tz || 'Asia/Kolkata', 'yyyy-MM-dd');
+        } else {
+          val = val.toISOString();
+        }
+      } else if (typeof val === 'string' && (val.charAt(0) === '[' || val.charAt(0) === '{')) {
         try {
           val = JSON.parse(val);
         } catch (e) {}
@@ -105,6 +111,7 @@ function doGet(e) {
   setupSheets();
 
   if (action === 'getSnapshot') {
+    var tz = ss.getSpreadsheetTimeZone() || 'Asia/Kolkata';
     var ordersSheet = ss.getSheetByName('Orders');
     var productsSheet = ss.getSheetByName('Products');
     var tablesSheet = ss.getSheetByName('Tables');
@@ -112,7 +119,7 @@ function doGet(e) {
     var loyaltySheet = ss.getSheetByName('Loyalty');
     var serviceSheet = ss.getSheetByName('ServiceRequests');
 
-    var loyaltyList = readRowsAsObjects(loyaltySheet);
+    var loyaltyList = readRowsAsObjects(loyaltySheet, tz);
     var loyaltyMap = {};
     loyaltyList.forEach(function (l) {
       if (l.phone) loyaltyMap[String(l.phone)] = l;
@@ -121,12 +128,12 @@ function doGet(e) {
     return ContentService.createTextOutput(
       JSON.stringify({
         ok: true,
-        orders: readRowsAsObjects(ordersSheet),
-        products: readRowsAsObjects(productsSheet),
-        tables: readRowsAsObjects(tablesSheet),
-        expenses: readRowsAsObjects(expensesSheet),
+        orders: readRowsAsObjects(ordersSheet, tz),
+        products: readRowsAsObjects(productsSheet, tz),
+        tables: readRowsAsObjects(tablesSheet, tz),
+        expenses: readRowsAsObjects(expensesSheet, tz),
         loyalty: loyaltyMap,
-        serviceRequests: serviceSheet ? readRowsAsObjects(serviceSheet) : [],
+        serviceRequests: serviceSheet ? readRowsAsObjects(serviceSheet, tz) : [],
       })
     ).setMimeType(ContentService.MimeType.JSON);
   }
@@ -142,7 +149,12 @@ function upsertRowById(sheet, idField, record) {
   var idCol = headers.indexOf(idField);
   var rowValues = headers.map(function (h) {
     var v = record[h];
-    return typeof v === 'object' && v !== null ? JSON.stringify(v) : v !== undefined && v !== null ? v : '';
+    if (typeof v === 'object' && v !== null) return JSON.stringify(v);
+    // Keep dateKey & phone as plain text so Google Sheets never converts them to Date/Number
+    if ((h === 'dateKey' || h === 'customerPhone' || h === 'phone') && v !== undefined && v !== null && v !== '') {
+      return "'" + String(v);
+    }
+    return v !== undefined && v !== null ? v : '';
   });
 
   for (var r = 1; r < data.length; r++) {

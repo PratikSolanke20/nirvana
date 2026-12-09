@@ -55,6 +55,165 @@ function createInitialState(): NirvanaState {
   };
 }
 
+function parseBool(val: unknown, fallback = false): boolean {
+  if (typeof val === 'boolean') return val;
+  if (typeof val === 'string') return val.trim().toUpperCase() === 'TRUE';
+  return fallback;
+}
+
+function normalizeDateKey(raw: unknown, fallbackIso?: unknown): string {
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+    const parsed = new Date(trimmed);
+    if (!isNaN(parsed.getTime())) return getLocalDateKey(parsed);
+  } else if (raw instanceof Date && !isNaN(raw.getTime())) {
+    return getLocalDateKey(raw);
+  }
+  if (fallbackIso) {
+    const fb = new Date(String(fallbackIso));
+    if (!isNaN(fb.getTime())) return getLocalDateKey(fb);
+  }
+  return getLocalDateKey();
+}
+
+function normalizeOrders(rawOrders: unknown[]): OrderRecord[] {
+  return rawOrders
+    .filter((o): o is Record<string, unknown> => Boolean(o && typeof o === 'object'))
+    .map((o): OrderRecord => {
+      let parsedItems = o.items;
+      if (typeof parsedItems === 'string') {
+        try {
+          parsedItems = JSON.parse(parsedItems);
+        } catch {
+          parsedItems = [];
+        }
+      }
+      const createdAt = o.createdAt ? new Date(String(o.createdAt)).toISOString() : new Date().toISOString();
+      const rawStatus = String(o.status || 'pending').trim().toLowerCase();
+      return {
+        id: String(o.id || ''),
+        billNo: String(o.billNo || ''),
+        tableSessionId: o.tableSessionId ? String(o.tableSessionId) : undefined,
+        isAddOn: parseBool(o.isAddOn, false),
+        tableId: String(o.tableId || ''),
+        tableNumber: Number(o.tableNumber) || 1,
+        customerName: String(o.customerName || 'Guest'),
+        customerPhone: String(o.customerPhone || ''),
+        diningType: String(o.diningType || 'dine-in') === 'takeaway' ? 'takeaway' : 'dine-in',
+        items: Array.isArray(parsedItems) ? parsedItems : [],
+        subTotal: Number(o.subTotal) || 0,
+        takeawayCharge: Number(o.takeawayCharge) || 0,
+        loyaltyDiscount: Number(o.loyaltyDiscount) || 0,
+        grandTotal: Number(o.grandTotal) || 0,
+        isFreeLoyaltyOrder: parseBool(o.isFreeLoyaltyOrder, false),
+        status: rawStatus === 'completed' ? 'completed' : 'pending',
+        paymentMethod: o.paymentMethod ? (String(o.paymentMethod) as PaymentMethod) : undefined,
+        createdAt,
+        completedAt: o.completedAt ? String(o.completedAt) : undefined,
+        dateKey: normalizeDateKey(o.dateKey, createdAt),
+        source: String(o.source || 'qr') === 'pos' ? 'pos' : 'qr',
+      };
+    })
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+function normalizeTables(rawTables: unknown[]): TableItem[] {
+  return rawTables
+    .filter((t): t is Record<string, unknown> => Boolean(t && typeof t === 'object'))
+    .map((t): TableItem => {
+      let activeIds = t.activeOrderIds;
+      if (typeof activeIds === 'string') {
+        try {
+          activeIds = JSON.parse(activeIds);
+        } catch {
+          activeIds = [];
+        }
+      }
+      return {
+        id: String(t.id || ''),
+        tableNumber: Number(t.tableNumber) || 1,
+        label: String(t.label || `Table ${t.tableNumber}`),
+        capacity: Number(t.capacity) || 4,
+        qrToken: String(t.qrToken || ''),
+        status: String(t.status || 'available').toLowerCase() === 'occupied' ? 'occupied' : 'available',
+        activeOrderIds: Array.isArray(activeIds) ? activeIds.map(String) : [],
+      };
+    })
+    .sort((a, b) => a.tableNumber - b.tableNumber);
+}
+
+function normalizeProducts(rawProducts: unknown[]): Product[] {
+  return rawProducts
+    .filter((p): p is Record<string, unknown> => Boolean(p && typeof p === 'object'))
+    .map((p) => {
+      let variants = p.variants;
+      if (typeof variants === 'string' && variants.trim()) {
+        try {
+          variants = JSON.parse(variants);
+        } catch {
+          variants = undefined;
+        }
+      }
+      return {
+        id: String(p.id || ''),
+        categoryId: String(p.categoryId || 'pizza'),
+        name: String(p.name || ''),
+        price: Number(p.price) || 0,
+        dietary: (String(p.dietary || 'veg') as Product['dietary']) || 'veg',
+        available: parseBool(p.available, true),
+        variants: Array.isArray(variants) ? variants.map(String) : undefined,
+      };
+    });
+}
+
+function normalizeExpenses(rawExpenses: unknown[]): ExpenseRecord[] {
+  return rawExpenses
+    .filter((e): e is Record<string, unknown> => Boolean(e && typeof e === 'object'))
+    .map((e) => {
+      const createdAt = e.createdAt ? new Date(String(e.createdAt)).toISOString() : new Date().toISOString();
+      return {
+        id: String(e.id || ''),
+        title: String(e.title || ''),
+        amount: Number(e.amount) || 0,
+        note: e.note ? String(e.note) : undefined,
+        dateKey: normalizeDateKey(e.dateKey, createdAt),
+        createdAt,
+      };
+    });
+}
+
+function normalizeLoyaltyMap(rawMap: Record<string, unknown>): Record<string, LoyaltyProfile> {
+  const out: Record<string, LoyaltyProfile> = {};
+  Object.entries(rawMap).forEach(([k, val]) => {
+    if (!val || typeof val !== 'object') return;
+    const l = val as Record<string, unknown>;
+    const phone = String(l.phone || k).replace(/\D/g, '').slice(-10);
+    if (!phone) return;
+    out[phone] = {
+      phone,
+      customerName: String(l.customerName || ''),
+      stamps: Number(l.stamps) || 0,
+      totalOrders: Number(l.totalOrders) || 0,
+      freeOrdersClaimed: Number(l.freeOrdersClaimed) || 0,
+      lastOrderAt: String(l.lastOrderAt || new Date().toISOString()),
+    };
+  });
+  return out;
+}
+
+function normalizeServiceRequests(rawList: unknown[]): ServiceRequest[] {
+  return rawList
+    .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
+    .map((s): ServiceRequest => ({
+      id: String(s.id || ''),
+      tableNumber: Number(s.tableNumber) || 1,
+      type: String(s.type || 'water') === 'waiter' ? 'waiter' : 'water',
+      createdAt: s.createdAt ? new Date(String(s.createdAt)).toISOString() : new Date().toISOString(),
+      acknowledged: parseBool(s.acknowledged, false),
+    }));
+}
+
 export function loadState(): NirvanaState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -71,8 +230,8 @@ export function loadState(): NirvanaState {
       categories: base.categories,
       products: parsed.products?.length ? parsed.products : base.products,
       tables: parsed.tables?.length ? parsed.tables : base.tables,
-      orders: parsed.orders || [],
-      expenses: parsed.expenses || [],
+      orders: parsed.orders ? normalizeOrders(parsed.orders) : [],
+      expenses: parsed.expenses ? normalizeExpenses(parsed.expenses) : [],
       loyalty: parsed.loyalty || {},
       serviceRequests: parsed.serviceRequests || [],
       billSequence: parsed.billSequence || 100,
@@ -146,16 +305,21 @@ export async function syncFromClientSheet(): Promise<Partial<NirvanaState> | nul
         });
       }
 
+      const normalizedOrders = Array.isArray(data.orders) ? normalizeOrders(data.orders) : current.orders;
       const merged: NirvanaState = {
         ...current,
-        products: sheetHasProducts ? data.products : current.products,
-        tables: sheetHasTables ? data.tables : current.tables,
-        orders: Array.isArray(data.orders) ? data.orders : current.orders,
-        expenses: Array.isArray(data.expenses) ? data.expenses : current.expenses,
-        loyalty: data.loyalty && typeof data.loyalty === 'object' ? data.loyalty : current.loyalty,
+        products: sheetHasProducts ? normalizeProducts(data.products) : current.products,
+        tables: sheetHasTables ? normalizeTables(data.tables) : current.tables,
+        orders: normalizedOrders,
+        expenses: Array.isArray(data.expenses) ? normalizeExpenses(data.expenses) : current.expenses,
+        loyalty:
+          data.loyalty && typeof data.loyalty === 'object'
+            ? normalizeLoyaltyMap(data.loyalty as Record<string, unknown>)
+            : current.loyalty,
         serviceRequests: Array.isArray(data.serviceRequests)
-          ? data.serviceRequests
+          ? normalizeServiceRequests(data.serviceRequests)
           : current.serviceRequests,
+        billSequence: Math.max(current.billSequence, 100 + normalizedOrders.length),
       };
       saveState(merged);
       return merged;
