@@ -48,9 +48,39 @@ export const OrderSuccessView: React.FC<OrderSuccessViewProps> = ({
   const [serviceToast, setServiceToast] = useState<string | null>(null);
   const [waterCooldown, setWaterCooldown] = useState(false);
   const [waiterCooldown, setWaiterCooldown] = useState(false);
-  const [templateIdx, setTemplateIdx] = useState(() =>
-    Math.floor(Math.random() * REVIEW_TEMPLATES.length)
-  );
+
+  const USED_REVIEWS_KEY = 'nirvana_used_review_templates_v1';
+  const [usedReviewIds, setUsedReviewIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(USED_REVIEWS_KEY);
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [templateOffset, setTemplateOffset] = useState(0);
+  const [copiedReviewMsg, setCopiedReviewMsg] = useState(false);
+
+  useEffect(() => {
+    const url = CAFE_CONFIG.backends.clientSheetScriptUrl;
+    if (!url) return;
+    fetch(`${url}?action=getUsedReviews&t=${Date.now()}`)
+      .then((r) => r.json())
+      .then((data: { ok?: boolean; usedReviewIds?: string[] }) => {
+        if (data?.ok && Array.isArray(data.usedReviewIds)) {
+          setUsedReviewIds((prev) => {
+            const merged = Array.from(new Set([...prev, ...data.usedReviewIds!]));
+            try {
+              localStorage.setItem(USED_REVIEWS_KEY, JSON.stringify(merged));
+            } catch {
+              // Ignore quota error
+            }
+            return merged;
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -103,7 +133,57 @@ export const OrderSuccessView: React.FC<OrderSuccessViewProps> = ({
     setTimeout(() => setWaiterCooldown(false), 8000);
   };
 
-  const currentReviewTemplate = REVIEW_TEMPLATES[templateIdx % REVIEW_TEMPLATES.length];
+  const [pinnedTemplate, setPinnedTemplate] = useState<(typeof REVIEW_TEMPLATES)[number] | null>(null);
+  const availableTemplates = REVIEW_TEMPLATES.filter((t) => !usedReviewIds.includes(t.id));
+  const fallbackDishNames = order.items.map((i) => i.name).slice(0, 2).join(' and ');
+  const fallbackTemplate = {
+    id: `custom-${order.id}`,
+    category: 'Your Order Today',
+    headline: 'Loved Your Order at Cafe Nirvana!',
+    message: `Visited Cafe Nirvana near Govt Ayurvedic College, Dharashiv today and tried ${
+      fallbackDishNames || 'their freshly prepared snacks'
+    }. Quick QR ordering right from the table, great taste, and a calm hangout vibe. Highly recommend!`,
+    ctaLabel: 'Copy & Post on Google Maps',
+  };
+
+  const activePool = availableTemplates.length > 0 ? availableTemplates : [fallbackTemplate];
+  const currentReviewTemplate = pinnedTemplate || activePool[templateOffset % activePool.length];
+
+  const markTemplateAsUsed = (tpl: (typeof REVIEW_TEMPLATES)[number]) => {
+    if (tpl.id.startsWith('custom-')) return;
+    setPinnedTemplate(tpl);
+    setUsedReviewIds((prev) => {
+      if (prev.includes(tpl.id)) return prev;
+      const next = [...prev, tpl.id];
+      try {
+        localStorage.setItem(USED_REVIEWS_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+    const url = CAFE_CONFIG.backends.clientSheetScriptUrl;
+    if (url) {
+      fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'markReviewUsed', payload: { id: tpl.id } }),
+      }).catch(() => {});
+    }
+  };
+
+  const handleCopyReviewMessage = async (retireAfterCopy = false) => {
+    try {
+      await navigator.clipboard.writeText(currentReviewTemplate.message);
+    } catch {
+      // Clipboard fallback ignored if restricted
+    }
+    setCopiedReviewMsg(true);
+    setTimeout(() => setCopiedReviewMsg(false), 3000);
+    if (retireAfterCopy) {
+      markTemplateAsUsed(currentReviewTemplate);
+    }
+  };
 
   return (
     <div className="max-w-2xl mx-auto px-4 pb-10 space-y-5">
@@ -271,30 +351,99 @@ export const OrderSuccessView: React.FC<OrderSuccessViewProps> = ({
         )}
       </div>
 
-      {/* Review Section with Switchable Templates + Google Maps Link */}
+      {/* Review Section with Copy-Paste Non-Repeating Templates + Google Maps Link */}
       <div className="glass-panel rounded-3xl p-5 space-y-4">
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2 text-amber-500">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <Star key={i} className="h-4 w-4 fill-amber-400 text-amber-400" />
-            ))}
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1 text-amber-500">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <Star key={i} className="h-4 w-4 fill-amber-400 text-amber-400" />
+              ))}
+            </div>
+            <span className="px-2.5 py-0.5 rounded-full bg-[#E9E8F8] text-[#4D4B63] text-[10px] font-bold">
+              {availableTemplates.length > 0
+                ? `${availableTemplates.length} fresh templates left`
+                : 'Custom review ready'}
+            </span>
           </div>
-          <button
-            type="button"
-            onClick={() => setTemplateIdx((i) => (i + 1) % REVIEW_TEMPLATES.length)}
-            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#7B7894] hover:text-[#1C1B29] cursor-pointer"
-            title="Switch Review Prompt Template"
-          >
-            <RefreshCw className="h-3 w-3" />
-            <span>Next Prompt</span>
-          </button>
+
+          {activePool.length > 1 && (
+            <button
+              type="button"
+              onClick={() => {
+                setPinnedTemplate(null);
+                setCopiedReviewMsg(false);
+                setTemplateOffset((i) => (i + 1) % activePool.length);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-[#E9E8F8] text-[11px] font-bold text-[#1C1B29] hover:bg-[#E9E8F8]/60 transition-colors cursor-pointer"
+              title="Browse another unused review template"
+            >
+              <RefreshCw className="h-3 w-3" />
+              <span>Try Another Message</span>
+            </button>
+          )}
         </div>
 
         <div>
           <h4 className="font-display font-bold text-lg text-[#1C1B29]">
             {currentReviewTemplate.headline}
           </h4>
-          <p className="text-sm text-[#4D4B63] mt-1">{currentReviewTemplate.prompt}</p>
+          <p className="text-xs text-[#7B7894] mt-0.5">
+            Pick any message below, tap copy, and paste directly on Google Maps — once used, it retires automatically!
+          </p>
+        </div>
+
+        {/* Category Quick Pills among unused templates */}
+        {activePool.length > 1 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            {activePool.slice(0, 5).map((tpl, idx) => (
+              <button
+                key={tpl.id}
+                type="button"
+                onClick={() => {
+                  setPinnedTemplate(null);
+                  setCopiedReviewMsg(false);
+                  setTemplateOffset(idx);
+                }}
+                className={`px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap transition cursor-pointer ${
+                  currentReviewTemplate.id === tpl.id
+                    ? 'bg-[#1C1B29] text-white shadow-sm'
+                    : 'bg-white/85 text-[#4D4B63] border border-[#E9E8F8] hover:bg-white'
+                }`}
+              >
+                {tpl.category}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Copyable Review Message Box */}
+        <div className="rounded-2xl bg-white/95 border border-[#E9E8F8] p-4 space-y-3 shadow-inner">
+          <p className="text-xs sm:text-sm text-[#1C1B29] leading-relaxed font-medium">
+            &ldquo;{currentReviewTemplate.message}&rdquo;
+          </p>
+          <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#E9E8F8]">
+            <span className="text-[11px] font-semibold text-[#7B7894]">
+              Ready to paste on Google Maps
+            </span>
+            <button
+              type="button"
+              onClick={() => handleCopyReviewMessage(true)}
+              className="px-3.5 py-1.5 rounded-full bg-[#E9E8F8] hover:bg-[#8DB9F0]/40 text-xs font-bold text-[#1C1B29] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              {copiedReviewMsg ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  <span className="text-emerald-700">Copied! (Retired)</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" />
+                  <span>Copy Message</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-2.5">
@@ -302,6 +451,9 @@ export const OrderSuccessView: React.FC<OrderSuccessViewProps> = ({
             href={CAFE_CONFIG.googleReviewUrl}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={() => {
+              void handleCopyReviewMessage(true);
+            }}
             className="flex-1 min-w-[200px] py-3 px-5 rounded-full bg-gradient-to-r from-[#8DB9F0] to-[#F5B69E] text-[#1C1B29] font-bold text-xs flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition-all"
           >
             <MapPin className="h-4 w-4" />

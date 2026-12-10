@@ -134,6 +134,13 @@ function doGet(e) {
     ).setMimeType(ContentService.MimeType.JSON);
   }
 
+  if (action === 'getUsedReviews') {
+    var rawUsed = PropertiesService.getScriptProperties().getProperty('USED_REVIEW_IDS') || '[]';
+    return ContentService.createTextOutput(
+      JSON.stringify({ ok: true, usedReviewIds: JSON.parse(rawUsed) })
+    ).setMimeType(ContentService.MimeType.JSON);
+  }
+
   setupSheets();
 
   if (action === 'getSnapshot') {
@@ -291,6 +298,20 @@ function doPost(e) {
           break;
         }
       }
+    }
+  } else if (action === 'markReviewUsed') {
+    var props = PropertiesService.getScriptProperties();
+    var existing = [];
+    try {
+      existing = JSON.parse(props.getProperty('USED_REVIEW_IDS') || '[]');
+    } catch (err) {
+      existing = [];
+    }
+    if (payload && payload.id && existing.indexOf(String(payload.id)) === -1) {
+      existing.push(String(payload.id));
+      // Keep last 100 entries
+      if (existing.length > 100) existing = existing.slice(existing.length - 100);
+      props.setProperty('USED_REVIEW_IDS', JSON.stringify(existing));
     }
   }
 

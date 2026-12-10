@@ -21,7 +21,7 @@ import java.util.Date;
 import java.util.Locale;
 
 public final class KitchenNotifier {
-    public static final String CHANNEL_ALERTS = "cafe_nirvana_kitchen_v3";
+    public static final String CHANNEL_ALERTS = "cafe_nirvana_kitchen_v4";
     public static final String CHANNEL_MONITOR = "cafe_nirvana_monitor_quiet";
     public static final int MONITOR_NOTIFICATION_ID = 1001;
 
@@ -32,13 +32,13 @@ public final class KitchenNotifier {
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
 
-        // 1. High-Priority Kitchen Alert Channel (Heads-Up + Lockscreen + Custom Bell Sound)
+        // 1. High-Priority Kitchen Alert Channel (Heads-Up + Lockscreen + Soft Bell Chime)
         if (nm.getNotificationChannel(CHANNEL_ALERTS) == null) {
             Uri soundUri = Uri.parse(
                 ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + ctx.getPackageName() + "/" + R.raw.kitchen_bell
             );
             AudioAttributes audioAttrs = new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build();
 
@@ -47,11 +47,11 @@ public final class KitchenNotifier {
                 "Kitchen Live Order & Service Bells",
                 NotificationManager.IMPORTANCE_HIGH
             );
-            alertChannel.setDescription("Instant colorful cards & bell alerts for orders, water, and waiter calls.");
+            alertChannel.setDescription("Instant colorful cards & soft bell alerts for orders, water, and waiter calls.");
             alertChannel.enableLights(true);
             alertChannel.setLightColor(Color.parseColor("#10B981"));
             alertChannel.enableVibration(true);
-            alertChannel.setVibrationPattern(new long[]{0, 260, 120, 320, 120, 420});
+            alertChannel.setVibrationPattern(new long[]{0, 140, 85, 190});
             alertChannel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
             alertChannel.setBypassDnd(true);
             alertChannel.setSound(soundUri, audioAttrs);

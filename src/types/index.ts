@@ -105,7 +105,8 @@ export interface LicenseState {
 
 export interface ReviewTemplate {
   id: string;
+  category: string;
   headline: string;
-  prompt: string;
+  message: string;
   ctaLabel: string;
 }

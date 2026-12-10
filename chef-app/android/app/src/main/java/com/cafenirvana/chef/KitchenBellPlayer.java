@@ -24,13 +24,13 @@ public final class KitchenBellPlayer {
             MediaPlayer mp = new MediaPlayer();
             mp.setAudioAttributes(
                 new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build()
             );
             mp.setDataSource(ctx.getApplicationContext(), soundUri);
             mp.setLooping(false);
-            mp.setVolume(1.0f, 1.0f);
+            mp.setVolume(0.88f, 0.88f);
             mp.setOnCompletionListener(player -> {
                 try {
                     player.release();
@@ -65,8 +65,8 @@ public final class KitchenBellPlayer {
             if (vibrator == null || !vibrator.hasVibrator()) return;
 
             long[] pattern = urgentTriple
-                ? new long[]{0, 280, 120, 340, 120, 460}
-                : new long[]{0, 220, 110, 280};
+                ? new long[]{0, 140, 85, 190}
+                : new long[]{0, 110, 75, 130};
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1));

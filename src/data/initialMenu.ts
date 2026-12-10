@@ -276,21 +276,147 @@ export const INITIAL_TABLES: TableItem[] = PRE_SEEDED_TOKENS.map((token, idx) =>
 
 export const REVIEW_TEMPLATES: ReviewTemplate[] = [
   {
-    id: 'rev-1',
-    headline: 'Loved the vibe at Cafe Nirvana?',
-    prompt: 'Share your favorite bite — your 5-star review helps Dharashiv foodies find us!',
-    ctaLabel: 'Rate Us on Google Maps',
+    id: 'rev-01',
+    category: 'Pizza & Cheese',
+    headline: 'Freshly Baked Pizzas & Calm Ambience',
+    message:
+      'Had an amazing time at Cafe Nirvana near Govt Ayurvedic College, Dharashiv! The cheese burst pizza was freshly baked with generous toppings, and the ambience is super peaceful. Ordering right from the table QR made everything quick and effortless.',
+    ctaLabel: 'Copy & Post on Google Maps',
   },
   {
-    id: 'rev-2',
-    headline: 'Fresh crust, chilled coffee, warm memories',
-    prompt: 'Tell us what made your table smile today! Tap below to drop a quick Google review.',
-    ctaLabel: 'Write a Google Review',
+    id: 'rev-02',
+    category: 'Coffee & Shakes',
+    headline: 'Chilled Shakes & Cozy Vibe',
+    message:
+      'One of the best spots in Dharashiv to chill with friends! Loved the cold coffee and thick milkshakes at Cafe Nirvana. Clean seating, great music, and very polite staff. Definitely coming back soon!',
+    ctaLabel: 'Copy & Post on Google Maps',
   },
   {
-    id: 'rev-3',
-    headline: 'Tag @cafenirvana_mh25 & Review Us!',
-    prompt: 'Snap your dish, leave us a kind word on Google Maps, and unlock loyalty perks on your visits.',
-    ctaLabel: 'Leave a 5★ Review',
+    id: 'rev-03',
+    category: 'Fast Service',
+    headline: 'Super Quick Table QR Ordering',
+    message:
+      'Really impressed by the fast service at Cafe Nirvana! Just scanned the QR on our table, placed our order, and got hot food served within 15 minutes. No waiting in queues — super convenient and tasty!',
+    ctaLabel: 'Copy & Post on Google Maps',
+  },
+  {
+    id: 'rev-04',
+    category: 'Hangout Spot',
+    headline: 'Favorite Student Hangout in Dharashiv',
+    message:
+      'Cafe Nirvana is our go-to hangout place in Dharashiv. Pocket-friendly menu, super hygienic kitchen, and awesome burgers & fries. Loved the relaxing vibe and prompt table service!',
+    ctaLabel: 'Copy & Post on Google Maps',
+  },
+  {
+    id: 'rev-05',
+    category: 'Taste & Quality',
+    headline: 'Delicious Snacks Every Time',
+    message:
+      'Every bite at Cafe Nirvana tastes fresh and delicious! Tried their sandwiches, peri-peri fries, and coolers — everything was perfectly prepared and served hot. Highly recommend this cafe!',
+    ctaLabel: 'Copy & Post on Google Maps',
+  },
+  {
+    id: 'rev-06',
+    category: 'Maggie & Pasta',
+    headline: 'Comfort Food Done Right',
+    message:
+      'Best comfort food in town! The cheese Maggie and creamy pasta at Cafe Nirvana hit the spot every single time. Neat place, warm hospitality, and super smooth table ordering.',
+    ctaLabel: 'Copy & Post on Google Maps',
+  },
+  {
+    id: 'rev-07',
+    category: 'Burgers & Fries',
+    headline: 'Crispy Burgers & Golden Fries',
+    message:
+      'Loved the burgers and loaded fries at Cafe Nirvana! Everything tasted freshly made, not oily at all, and portions are great for the price. Easy 5 stars from me!',
+    ctaLabel: 'Copy & Post on Google Maps',
+  },
+  {
+    id: 'rev-08',
+    category: 'Ambience & Hygiene',
+    headline: 'Clean, Aesthetic & Peaceful Cafe',
+    message:
+      'Such a pleasant, neat, and aesthetic cafe near Govt Ayurvedic College. Cafe Nirvana has great lighting, comfortable seating, complimentary Wi-Fi, and delicious snacks. A must-visit!',
+    ctaLabel: 'Copy & Post on Google Maps',
+  },
+  {
+    id: 'rev-09',
+    category: 'Double Topping Pizza',
+    headline: 'Loaded Toppings & Soft Crust',
+    message:
+      'If you crave a proper loaded pizza in Dharashiv, visit Cafe Nirvana! Soft crust, rich cheese pull, and fresh veggies. The staff was attentive and served our table quickly.',
+    ctaLabel: 'Copy & Post on Google Maps',
+  },
+  {
+    id: 'rev-10',
+    category: 'Coolers & Mastani',
+    headline: 'Refreshing Coolers & Ice Cream',
+    message:
+      'Stopped by Cafe Nirvana on a warm afternoon and loved their chilled coolers and Mastani. Refreshing flavors, generous scoops, and a super relaxing place to unwind!',
+    ctaLabel: 'Copy & Post on Google Maps',
+  },
+  {
+    id: 'rev-11',
+    category: 'Group Hangout',
+    headline: 'Great Place for Friends & Groups',
+    message:
+      'Came to Cafe Nirvana with my group of friends — everyone loved being able to add dishes from our seats onto the same table bill! Great food, zero confusion, and a lively yet calm vibe.',
+    ctaLabel: 'Copy & Post on Google Maps',
+  },
+  {
+    id: 'rev-12',
+    category: 'Value for Money',
+    headline: 'Affordable Menu, Top Quality',
+    message:
+      'Great quality food at really reasonable prices! Cafe Nirvana offers everything from pizzas and pasta to shakes without burning a hole in your pocket. Truly worth visiting again.',
+    ctaLabel: 'Copy & Post on Google Maps',
+  },
+  {
+    id: 'rev-13',
+    category: 'Smart Cafe Experience',
+    headline: 'Modern QR Menu & Hospitality',
+    message:
+      'Loved the smart QR ordering and one-tap water/waiter request at Cafe Nirvana! Makes dining super smooth while keeping the personal warmth of great cafe hospitality.',
+    ctaLabel: 'Copy & Post on Google Maps',
+  },
+  {
+    id: 'rev-14',
+    category: 'Evening Snacks',
+    headline: 'Perfect Evening Chai & Snacks Vibe',
+    message:
+      'Cafe Nirvana is hands down one of the nicest spots for evening snacks in Dharashiv. Fresh food, clean tables, chilled drinks, and very welcoming staff!',
+    ctaLabel: 'Copy & Post on Google Maps',
+  },
+  {
+    id: 'rev-15',
+    category: 'Sandwich & Grill',
+    headline: 'Crispy Grilled Sandwiches',
+    message:
+      'Tried the grilled sandwiches and milkshake combo at Cafe Nirvana — crispy outside, flavorful filling inside, and served piping hot. Definitely a 5-star experience!',
+    ctaLabel: 'Copy & Post on Google Maps',
+  },
+  {
+    id: 'rev-16',
+    category: 'Repeat Visit',
+    headline: 'Consistent Taste Every Visit',
+    message:
+      'My repeat visits to Cafe Nirvana never disappoint. Consistent taste, quick preparation, and a lovely loyalty card perk for regulars. Easily my favorite cafe nearby!',
+    ctaLabel: 'Copy & Post on Google Maps',
+  },
+  {
+    id: 'rev-17',
+    category: 'Study & Work',
+    headline: 'Wi-Fi, Calm Music & Great Food',
+    message:
+      'Spent a super productive hour here with free guest Wi-Fi, calm ambience, and delicious bites. Cafe Nirvana balances chill vibes and quick service really well.',
+    ctaLabel: 'Copy & Post on Google Maps',
+  },
+  {
+    id: 'rev-18',
+    category: 'Family Friendly',
+    headline: 'Great for Friends & Family Alike',
+    message:
+      'Visited Cafe Nirvana with family and everyone enjoyed the menu — especially the pizzas, pasta, and ice cream. Very clean dining area and courteous team!',
+    ctaLabel: 'Copy & Post on Google Maps',
   },
 ];
