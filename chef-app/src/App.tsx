@@ -3,9 +3,9 @@ import {
   Bell,
   BellRing,
   CheckCircle2,
+  ChefHat,
   Droplets,
   Moon,
-  Radio,
   ShieldAlert,
   SlidersHorizontal,
   Sun,
@@ -53,19 +53,18 @@ import { LiveAlertPopup } from './components/LiveAlertPopup';
 import { TicketCard } from './components/TicketCard';
 
 type FilterTab = 'all' | 'orders' | 'requests' | 'done';
-type ThemeMode = 'dark' | 'light';
+type ThemeMode = 'light' | 'dark';
 
 const SETUP_STORAGE_KEY = 'nirvana_chef_permissions_setup_v2';
-const THEME_STORAGE_KEY = 'nirvana_chef_theme_v1';
+const THEME_STORAGE_KEY = 'nirvana_chef_theme_v2';
 
 export function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => {
     const saved = localStorage.getItem(THEME_STORAGE_KEY);
-    return saved === 'light' ? 'light' : 'dark';
+    return saved === 'dark' ? 'dark' : 'light';
   });
   const isDark = theme === 'dark';
 
-  // Instant zero-flicker initial state from localStorage cache
   const [tickets, setTickets] = useState<KitchenTicket[]>(() => loadCachedTicketsToday());
   const [alertQueue, setAlertQueue] = useState<KitchenTicket[]>([]);
   const [filter, setFilter] = useState<FilterTab>('all');
@@ -73,7 +72,6 @@ export function App() {
   const [lastSyncedAt, setLastSyncedAt] = useState<string>('');
   const [muted, setMuted] = useState<boolean>(getBellMuted());
   const [license, setLicense] = useState<ChefLicenseState>({ status: 'active', message: '' });
-  const [nativeMonitorActive, setNativeMonitorActive] = useState<boolean>(isNativeAndroid());
 
   const [permissions, setPermissions] = useState<ChefPermissions>(() => {
     const setupDone = localStorage.getItem(SETUP_STORAGE_KEY) === 'true';
@@ -95,21 +93,18 @@ export function App() {
   const knownTicketIdsRef = useRef<Set<string> | null>(null);
   const currentDayKeyRef = useRef<string>(getLocalDateKey());
 
-  // Apply theme class directly on body for smooth full-viewport contrast
   useEffect(() => {
     document.body.classList.remove('theme-dark', 'theme-light');
     document.body.classList.add(isDark ? 'theme-dark' : 'theme-light');
     localStorage.setItem(THEME_STORAGE_KEY, theme);
   }, [theme, isDark]);
 
-  // Seed initial known IDs from cached tickets so opening the app never triggers duplicate alerts
   useEffect(() => {
     if (tickets.length > 0 && knownTicketIdsRef.current === null) {
       knownTicketIdsRef.current = new Set(tickets.map((t) => t.id));
     }
   }, [tickets]);
 
-  // Unlock browser audio cleanly on first gesture
   useEffect(() => {
     const handleFirstTap = async () => {
       if (permissions.audioUnlocked) return;
@@ -162,7 +157,6 @@ export function App() {
       if (triggerEffects) {
         const primary = freshArrivals[0];
         ringKitchenBell(primary.kind);
-        // On Native Android APK, KitchenMonitorService handles the rich dark-navy system drawer notification
         if (!isNativeAndroid()) {
           for (const ticket of freshArrivals) {
             pushSystemKitchenNotification(ticket);
@@ -172,7 +166,6 @@ export function App() {
     }
   }, []);
 
-  // Hydrate immediately from Native Android Service cache & listen for 24/7 background updates
   useEffect(() => {
     registerChefServiceWorker();
     checkNotificationPermissionAsync().then((notif) => {
@@ -180,14 +173,13 @@ export function App() {
     });
 
     if (isNativeAndroid()) {
-      startNativeBackgroundMonitor().then(setNativeMonitorActive);
+      startNativeBackgroundMonitor();
       getNativeCachedState().then((nativeState) => {
         if (!nativeState) return;
         if (typeof nativeState.muted === 'boolean') {
           setMuted(nativeState.muted);
           setBellMuted(nativeState.muted);
         }
-        setNativeMonitorActive(Boolean(nativeState.monitorRunning));
         if (nativeState.feedJson) {
           try {
             const parsed = JSON.parse(nativeState.feedJson);
@@ -218,11 +210,9 @@ export function App() {
     });
 
     const handleVisibility = async () => {
-      if (document.visibilityState === 'visible') {
-        if (permissions.wakeLockEnabled) {
-          const active = await requestKitchenWakeLock();
-          setPermissions((prev) => ({ ...prev, wakeLockActive: active }));
-        }
+      if (document.visibilityState === 'visible' && permissions.wakeLockEnabled) {
+        const active = await requestKitchenWakeLock();
+        setPermissions((prev) => ({ ...prev, wakeLockActive: active }));
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
@@ -253,7 +243,6 @@ export function App() {
     setAlertQueue((prev) => prev.filter((t) => t.id !== ticket.id));
   }, []);
 
-  // Notification button listeners (both Native LocalNotifications & PWA Service Worker)
   useEffect(() => {
     let cleanupNative: (() => void) | undefined;
     subscribeNativeNotificationActions((actionId, ticketId) => {
@@ -293,7 +282,6 @@ export function App() {
     };
   }, [tickets, handleMarkDone, handleDismissPopup]);
 
-  // Continuous background network sync (silent, zero flicker)
   const syncFeed = useCallback(async () => {
     try {
       const todayKey = getLocalDateKey();
@@ -326,7 +314,6 @@ export function App() {
     };
   }, [syncFeed]);
 
-  // Repeat bell reminder while alert popup stays unacknowledged
   useEffect(() => {
     if (alertQueue.length === 0 || muted || !permissions.repeatBellEnabled) return;
     const repeater = window.setInterval(() => {
@@ -382,11 +369,11 @@ export function App() {
 
   if (license.status === 'suspended') {
     return (
-      <div className="min-h-dvh flex items-center justify-center p-5 bg-slate-950 text-white">
-        <div className="max-w-md w-full rounded-3xl bg-slate-900 border border-rose-500/40 p-6 text-center space-y-3">
-          <ShieldAlert className="w-12 h-12 text-rose-400 mx-auto" />
-          <h1 className="text-xl font-extrabold">Kitchen Alerts Paused</h1>
-          <p className="text-sm text-slate-300">
+      <div className="min-h-dvh flex items-center justify-center p-5">
+        <div className="glass-panel max-w-md w-full rounded-3xl p-7 text-center space-y-3">
+          <ShieldAlert className="w-11 h-11 text-rose-500 mx-auto" />
+          <h1 className="text-xl font-extrabold text-[#1C1B29]">Kitchen Alerts Paused</h1>
+          <p className="text-sm text-[#4D4B63]">
             {license.message || 'Cafe Nirvana software service is currently suspended.'}
           </p>
         </div>
@@ -395,8 +382,7 @@ export function App() {
   }
 
   return (
-    <div className="min-h-dvh pb-12">
-      {/* High-impact Colorful In-App Alert Popup */}
+    <div className="min-h-dvh pb-10">
       <LiveAlertPopup
         queue={alertQueue}
         onMarkDone={handleMarkDone}
@@ -405,7 +391,6 @@ export function App() {
         isMuted={muted}
       />
 
-      {/* First-Launch Permission Wizard */}
       {showOnboarding && (
         <PermissionsOnboardingModal
           permissions={permissions}
@@ -415,55 +400,69 @@ export function App() {
         />
       )}
 
-      {/* Top Sticky Chef Bar with Real Dark / Light Mode Trigger */}
-      <header
-        className={`sticky top-0 z-30 backdrop-blur-xl border-b transition-colors ${
-          isDark
-            ? 'bg-[#070E1E]/88 border-white/10'
-            : 'bg-white/85 border-slate-200/80'
-        }`}
-      >
-        <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      {/* Top Bar — Exact Admin Portal Floating Glass Pill Style */}
+      <header className="sticky top-0 z-30 px-4 pt-3 pb-2">
+        <div
+          className={`max-w-3xl mx-auto rounded-full px-4 sm:px-5 py-2.5 flex items-center justify-between gap-2 ${
+            isDark ? 'glass-pill-dark' : 'glass-pill'
+          }`}
+        >
+          {/* Official Cafe Nirvana Brand Logo + Wordmark */}
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="h-11 w-11 rounded-2xl bg-[#0B162C] border border-amber-300/30 p-0.5 flex items-center justify-center shrink-0 shadow-md overflow-hidden">
-              <img src="/chef-3d.jpg" alt="Cafe Nirvana Chef" className="h-full w-full rounded-xl object-cover" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1
-                  className={`text-base sm:text-lg font-extrabold truncate ${
-                    isDark ? 'text-white' : 'text-slate-900'
+            <img
+              src="/logo.png"
+              alt="Cafe Nirvana Logo"
+              className="h-8 w-auto object-contain shrink-0"
+            />
+            <div className="min-w-0 leading-none">
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={`font-display font-extrabold tracking-tight text-sm sm:text-base truncate ${
+                    isDark ? 'text-white' : 'text-[#1C1B29]'
                   }`}
                 >
-                  {CHEF_CONFIG.cafeName}
-                </h1>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-400 text-[10px] font-extrabold uppercase tracking-wider shrink-0">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-ping" />
-                  Live
+                  CAFE <span className="text-[#E07A4D]">NIRVANA</span>
+                </span>
+                <span
+                  className={`hidden sm:inline-flex text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                    isDark ? 'bg-white/10 text-slate-300' : 'bg-[#E9E8F8] text-[#4D4B63]'
+                  }`}
+                >
+                  Chef
                 </span>
               </div>
-              <p className={`text-[11px] font-medium truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                {lastSyncedAt ? `Auto-synced ${lastSyncedAt}` : 'Connected in background'}
+              <p className={`text-[10px] font-medium mt-0.5 truncate ${isDark ? 'text-slate-400' : 'text-[#7B7894]'}`}>
+                {lastSyncedAt ? `Synced ${lastSyncedAt}` : 'Live kitchen feed'}
               </p>
             </div>
           </div>
 
-          {/* Controls: Bell Mute | Dark/Light Theme Toggle | Setup Permissions */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          {/* Right Pill Controls */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] font-extrabold ${
+                isDark
+                  ? 'bg-emerald-500/20 text-emerald-300'
+                  : 'bg-emerald-100 text-emerald-800'
+              }`}
+            >
+              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span>Chef Live</span>
+            </span>
+
             <button
               type="button"
               onClick={handleToggleMute}
               title={muted ? 'Unmute Kitchen Bell' : 'Mute Kitchen Bell'}
-              className={`h-9 px-2.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition active:scale-95 ${
+              className={`h-8 px-2.5 rounded-full text-xs font-bold inline-flex items-center gap-1 border transition cursor-pointer ${
                 muted
-                  ? 'bg-rose-500/15 border-rose-400/40 text-rose-400'
+                  ? 'bg-rose-50 border-rose-200 text-rose-700'
                   : isDark
-                    ? 'bg-amber-500/20 border-amber-400/35 text-amber-300'
+                    ? 'bg-amber-500/20 border-amber-400/30 text-amber-300'
                     : 'bg-amber-50 border-amber-200 text-amber-800'
               }`}
             >
-              {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-              <span className="hidden sm:inline">{muted ? 'Muted' : 'Bell On'}</span>
+              {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
             </button>
 
             <button
@@ -471,67 +470,141 @@ export function App() {
               onClick={handleToggleTheme}
               aria-label="Toggle Dark or Light Mode"
               title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-              className={`h-9 px-2.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition active:scale-95 ${
+              className={`h-8 w-8 rounded-full inline-flex items-center justify-center transition cursor-pointer ${
                 isDark
-                  ? 'bg-indigo-500/20 border-indigo-400/40 text-sky-300 hover:bg-indigo-500/30'
-                  : 'bg-slate-900 border-slate-800 text-amber-300 hover:bg-slate-800'
+                  ? 'bg-slate-800 text-amber-300 hover:bg-slate-700'
+                  : 'bg-[#E9E8F8] text-[#1C1B29] hover:bg-[#8DB9F0]/35'
               }`}
             >
-              {isDark ? <Sun className="w-4 h-4 text-amber-300" /> : <Moon className="w-4 h-4 text-sky-300" />}
-              <span className="hidden sm:inline">{isDark ? 'Light' : 'Dark'}</span>
+              {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
             </button>
 
             <button
               type="button"
               onClick={() => setShowOnboarding(true)}
-              title="Background & Bell Permissions"
-              className={`h-9 w-9 rounded-xl border inline-flex items-center justify-center transition active:scale-95 ${
+              title="Notifications & Permissions"
+              className={`h-8 w-8 rounded-full inline-flex items-center justify-center transition cursor-pointer ${
                 isDark
-                  ? 'bg-slate-900 border-white/15 text-slate-200 hover:bg-slate-800'
-                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                  ? 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                  : 'bg-[#E9E8F8] text-[#1C1B29] hover:bg-[#8DB9F0]/35'
               }`}
             >
-              <SlidersHorizontal className="w-4 h-4" />
+              <SlidersHorizontal className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
       </header>
 
-      <main className="max-w-3xl mx-auto px-4 pt-4 space-y-4">
+      <main className="max-w-3xl mx-auto px-4 pt-3 space-y-4">
         {license.status === 'warning' && license.message && (
-          <div className="rounded-2xl bg-amber-500/15 border border-amber-400/40 px-4 py-2.5 text-xs font-semibold text-amber-300">
+          <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-xs font-semibold text-amber-900">
             Notice: {license.message}
           </div>
         )}
 
-        {/* 3D Hero Status Banner */}
-        <section
-          className={`rounded-3xl border p-4 flex items-center justify-between gap-3 overflow-hidden relative ${
-            isDark
-              ? 'bg-gradient-to-r from-[#0E1C36] via-[#102347] to-[#172554] border-sky-400/25 shadow-xl shadow-slate-950/60'
-              : 'bg-gradient-to-r from-[#0F172A] via-[#1E293B] to-[#1E3A5F] border-slate-800 text-white shadow-lg shadow-indigo-500/15'
-          }`}
-        >
-          <div className="flex items-center gap-3.5 min-w-0">
-            <img
-              src="/chef-3d.jpg"
-              alt="3D Kitchen Bell"
-              className="h-14 w-14 rounded-2xl object-cover border border-amber-300/40 shadow-md shrink-0"
-            />
-            <div className="min-w-0">
-              <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">
-                <Radio className="w-3.5 h-3.5 animate-pulse" />
-                {nativeMonitorActive
-                  ? '24/7 Background Bell Engine Active'
-                  : 'Real-Time Kitchen Auto-Sync'}
-              </div>
-              <h2 className="text-sm sm:text-base font-extrabold text-white leading-snug mt-0.5">
-                Instant Table Order, Water &amp; Waiter Alerts
-              </h2>
-              <p className="text-[11px] text-slate-300 truncate">
-                Auto-updates without pressing refresh — rings even away from counter
-              </p>
+        {/* Web PWA One-Tap Bell Arming (Hidden in Native Android APK) */}
+        {!permissions.audioUnlocked && !muted && !showOnboarding && !isNativeAndroid() && (
+          <button
+            type="button"
+            onClick={async () => {
+              const ok = await unlockKitchenAudio();
+              await ringKitchenBell('water');
+              setPermissions((prev) => ({ ...prev, audioUnlocked: ok }));
+            }}
+            className="w-full rounded-2xl bg-[#1C1B29] text-white px-4 py-3 flex items-center justify-between gap-3 shadow-md active:scale-[0.99] transition cursor-pointer"
+          >
+            <div className="flex items-center gap-2.5 text-left">
+              <BellRing className="w-4 h-4 text-[#F5B69E] shrink-0" />
+              <span className="text-xs font-bold">Tap once to enable live bell audio</span>
             </div>
+            <span className="shrink-0 px-3 py-1 rounded-full bg-white text-[#1C1B29] text-[11px] font-extrabold">
+              Enable
+            </span>
+          </button>
+        )}
+
+        {syncError && (
+          <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs font-semibold text-rose-800">
+            {syncError} — retrying automatically.
+          </div>
+        )}
+
+        {/* 3 Admin-Matched Clean Summary Cards */}
+        <section className="grid grid-cols-3 gap-2.5 sm:gap-3">
+          <div className={`rounded-3xl p-4 ${isDark ? 'glass-panel-dark' : 'glass-panel'}`}>
+            <div className="flex items-center justify-between mb-2">
+              <span className={`text-[11px] font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-[#7B7894]'}`}>
+                Orders
+              </span>
+              <span className={`h-7 w-7 rounded-xl flex items-center justify-center ${isDark ? 'bg-indigo-500/20 text-indigo-300' : 'bg-[#E9E8F8] text-[#1C1B29]'}`}>
+                <UtensilsCrossed className="w-3.5 h-3.5" />
+              </span>
+            </div>
+            <p className="text-2xl font-extrabold font-mono-num">{pendingOrdersCount}</p>
+            <p className={`text-[11px] font-medium mt-0.5 ${isDark ? 'text-slate-400' : 'text-[#7B7894]'}`}>
+              To Prepare
+            </p>
+          </div>
+
+          <div className={`rounded-3xl p-4 ${isDark ? 'glass-panel-dark' : 'glass-panel'}`}>
+            <div className="flex items-center justify-between mb-2">
+              <span className={`text-[11px] font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-[#7B7894]'}`}>
+                Service
+              </span>
+              <span className={`h-7 w-7 rounded-xl flex items-center justify-center ${isDark ? 'bg-sky-500/20 text-sky-300' : 'bg-[#8DB9F0]/25 text-[#1E40AF]'}`}>
+                <Droplets className="w-3.5 h-3.5" />
+              </span>
+            </div>
+            <p className="text-2xl font-extrabold font-mono-num">{pendingServiceCount}</p>
+            <p className={`text-[11px] font-medium mt-0.5 ${isDark ? 'text-slate-400' : 'text-[#7B7894]'}`}>
+              Water / Waiter
+            </p>
+          </div>
+
+          <div className={`rounded-3xl p-4 ${isDark ? 'glass-panel-dark' : 'glass-panel'}`}>
+            <div className="flex items-center justify-between mb-2">
+              <span className={`text-[11px] font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-[#7B7894]'}`}>
+                Done
+              </span>
+              <span className={`h-7 w-7 rounded-xl flex items-center justify-center ${isDark ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-100 text-emerald-700'}`}>
+                <CheckCircle2 className="w-3.5 h-3.5" />
+              </span>
+            </div>
+            <p className="text-2xl font-extrabold font-mono-num">{completedCount}</p>
+            <p className={`text-[11px] font-medium mt-0.5 ${isDark ? 'text-slate-400' : 'text-[#7B7894]'}`}>
+              Served Today
+            </p>
+          </div>
+        </section>
+
+        {/* Clean Filter Row + Test Bell Pill */}
+        <section className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {(
+              [
+                { id: 'all', label: `All (${tickets.length})` },
+                { id: 'orders', label: `Orders (${pendingOrdersCount})` },
+                { id: 'requests', label: `Water & Waiter (${pendingServiceCount})` },
+                { id: 'done', label: `Done (${completedCount})` },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilter(tab.id)}
+                className={`px-3.5 py-2 rounded-full text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                  filter === tab.id
+                    ? isDark
+                      ? 'bg-white text-[#1C1B29] shadow-sm'
+                      : 'bg-[#1C1B29] text-white shadow-sm'
+                    : isDark
+                      ? 'bg-slate-800/80 text-slate-300 hover:bg-slate-800'
+                      : 'bg-white/80 text-[#4D4B63] border border-white hover:bg-white'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
 
           <button
@@ -545,161 +618,33 @@ export function App() {
                 await ringKitchenBell('order');
               }
             }}
-            className="shrink-0 px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-400 hover:brightness-105 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 shadow-lg shadow-amber-500/25 active:scale-95 transition"
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold transition active:scale-95 cursor-pointer ${
+              isDark
+                ? 'bg-amber-500/20 text-amber-300 border border-amber-400/30'
+                : 'bg-white/85 text-[#1C1B29] border border-white shadow-sm hover:bg-white'
+            }`}
           >
-            <Bell className="w-4 h-4" />
-            <span className="hidden sm:inline">Test Bell</span>
-            <span className="sm:hidden">Ring</span>
+            <Bell className="w-3.5 h-3.5 text-[#E07A4D]" />
+            <span>Test Bell</span>
           </button>
         </section>
 
-        {/* Browser Audio Reminder on Web PWA only */}
-        {!permissions.audioUnlocked && !muted && !showOnboarding && !isNativeAndroid() && (
-          <button
-            type="button"
-            onClick={async () => {
-              const ok = await unlockKitchenAudio();
-              await ringKitchenBell('water');
-              setPermissions((prev) => ({ ...prev, audioUnlocked: ok }));
-            }}
-            className="w-full rounded-2xl bg-gradient-to-r from-indigo-600 to-sky-600 text-white px-4 py-3 flex items-center justify-between gap-3 shadow-md shadow-sky-500/20 active:scale-[0.99] transition"
-          >
-            <div className="flex items-center gap-2.5 text-left">
-              <BellRing className="w-5 h-5 shrink-0 animate-bell-swing" />
-              <div>
-                <p className="text-xs sm:text-sm font-extrabold">
-                  Tap once to arm loud Kitchen Bell sound
-                </p>
-                <p className="text-[11px] text-sky-100">
-                  Mobile browsers require one tap before automatic chimes
-                </p>
-              </div>
-            </div>
-            <span className="shrink-0 px-3 py-1 rounded-xl bg-white text-indigo-700 text-xs font-extrabold">
-              Arm Bell
-            </span>
-          </button>
-        )}
-
-        {syncError && (
-          <div className="rounded-2xl bg-rose-500/15 border border-rose-400/40 px-4 py-3 text-xs font-semibold text-rose-300">
-            {syncError} — retrying automatically in background.
-          </div>
-        )}
-
-        {/* Today's Kitchen Metrics */}
-        <section className="grid grid-cols-3 gap-2.5 sm:gap-3">
-          <div
-            className={`rounded-2xl border p-3.5 shadow-sm ${
-              isDark
-                ? 'bg-[#0B162C]/90 border-indigo-500/35'
-                : 'bg-white/95 border-indigo-200/80'
-            }`}
-          >
-            <div className="flex items-center justify-between text-indigo-400 mb-1">
-              <span className="text-[11px] font-bold uppercase tracking-wider">Orders</span>
-              <UtensilsCrossed className="w-4 h-4" />
-            </div>
-            <p className={`text-2xl font-extrabold tabular-nums ${isDark ? 'text-white' : 'text-slate-900'}`}>
-              {pendingOrdersCount}
-            </p>
-            <p className={`text-[11px] font-medium ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-              To Prepare
-            </p>
-          </div>
-
-          <div
-            className={`rounded-2xl border p-3.5 shadow-sm ${
-              isDark
-                ? 'bg-[#0B162C]/90 border-sky-500/35'
-                : 'bg-white/95 border-sky-200/80'
-            }`}
-          >
-            <div className="flex items-center justify-between text-sky-400 mb-1">
-              <span className="text-[11px] font-bold uppercase tracking-wider">Service</span>
-              <Droplets className="w-4 h-4" />
-            </div>
-            <p className={`text-2xl font-extrabold tabular-nums ${isDark ? 'text-white' : 'text-slate-900'}`}>
-              {pendingServiceCount}
-            </p>
-            <p className={`text-[11px] font-medium ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-              Water / Waiter
-            </p>
-          </div>
-
-          <div
-            className={`rounded-2xl border p-3.5 shadow-sm ${
-              isDark
-                ? 'bg-[#0B162C]/90 border-emerald-500/35'
-                : 'bg-white/95 border-emerald-200/80'
-            }`}
-          >
-            <div className="flex items-center justify-between text-emerald-400 mb-1">
-              <span className="text-[11px] font-bold uppercase tracking-wider">Done</span>
-              <CheckCircle2 className="w-4 h-4" />
-            </div>
-            <p className={`text-2xl font-extrabold tabular-nums ${isDark ? 'text-white' : 'text-slate-900'}`}>
-              {completedCount}
-            </p>
-            <p className={`text-[11px] font-medium ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-              Served Today
-            </p>
-          </div>
-        </section>
-
-        {/* Filter Bar */}
-        <section className="flex items-center gap-1.5 overflow-x-auto pb-1">
-          {(
-            [
-              { id: 'all', label: `All Today (${tickets.length})` },
-              { id: 'orders', label: `Pending Orders (${pendingOrdersCount})` },
-              { id: 'requests', label: `Water & Waiter (${pendingServiceCount})` },
-              { id: 'done', label: `Completed (${completedCount})` },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setFilter(tab.id)}
-              className={`px-3.5 py-2 rounded-2xl text-xs font-extrabold whitespace-nowrap transition ${
-                filter === tab.id
-                  ? isDark
-                    ? 'bg-sky-400 text-slate-950 shadow-md shadow-sky-500/25'
-                    : 'bg-slate-900 text-white shadow-sm'
-                  : isDark
-                    ? 'bg-slate-900/90 text-slate-300 border border-white/10 hover:bg-slate-800'
-                    : 'bg-white/90 text-slate-600 border border-slate-200 hover:bg-white'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </section>
-
-        {/* Kitchen Tickets List (Never blanks out into a loading spinner!) */}
+        {/* Kitchen Tickets Feed */}
         <section className="space-y-3">
           {visibleTickets.length === 0 ? (
-            <div
-              className={`rounded-3xl border p-8 text-center space-y-3 shadow-sm ${
-                isDark
-                  ? 'bg-[#0B162C]/85 border-white/10'
-                  : 'bg-white/90 border-slate-200/80'
-              }`}
-            >
-              <img
-                src="/chef-3d.jpg"
-                alt="Cafe Nirvana Kitchen Ready"
-                className="h-20 w-20 rounded-3xl object-cover mx-auto border border-amber-300/35 shadow-lg"
-              />
-              <h2 className={`text-base font-extrabold ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                All Clear in the Kitchen
-              </h2>
-              <p
-                className={`text-xs max-w-xs mx-auto leading-relaxed ${
-                  isDark ? 'text-slate-400' : 'text-slate-500'
+            <div className={`rounded-3xl p-10 text-center space-y-3 ${isDark ? 'glass-panel-dark' : 'glass-panel'}`}>
+              <div
+                className={`h-14 w-14 rounded-2xl mx-auto flex items-center justify-center ${
+                  isDark ? 'bg-white/10 text-sky-300' : 'bg-[#E9E8F8] text-[#1C1B29]'
                 }`}
               >
-                Live background monitor is active. New food orders, water calls, and waiter requests will ring and appear automatically right here.
+                <ChefHat className="w-7 h-7" />
+              </div>
+              <h2 className={`text-base font-extrabold ${isDark ? 'text-white' : 'text-[#1C1B29]'}`}>
+                All Caught Up
+              </h2>
+              <p className={`text-xs max-w-xs mx-auto leading-relaxed ${isDark ? 'text-slate-400' : 'text-[#7B7894]'}`}>
+                Listening quietly in the background. New orders, water calls, and waiter requests appear here automatically.
               </p>
             </div>
           ) : (

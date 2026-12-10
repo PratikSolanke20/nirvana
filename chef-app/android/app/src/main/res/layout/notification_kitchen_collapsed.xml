@@ -15,9 +15,9 @@
         android:layout_width="40dp"
         android:layout_height="40dp"
         android:background="@drawable/notif_icon_box_bg"
-        android:padding="4dp"
-        android:scaleType="centerCrop"
-        android:src="@drawable/ic_chef_3d" />
+        android:padding="5dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_nirvana_logo" />
 
     <LinearLayout
         android:layout_width="0dp"
