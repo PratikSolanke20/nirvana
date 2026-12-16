@@ -37,7 +37,7 @@ export const CustomerOrderPosTab: React.FC<CustomerOrderPosTabProps> = ({
   onFallbackPrint,
 }) => {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>(
-    state.categories[0]?.id || 'pizza'
+    state.categories[0]?.id || 'combo'
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [tableNumber, setTableNumber] = useState<number>(
@@ -52,7 +52,9 @@ export const CustomerOrderPosTab: React.FC<CustomerOrderPosTabProps> = ({
 
   const visibleProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const available = state.products.filter((p) => p.available);
+    const available = state.products.filter(
+      (p) => p.available && p.categoryId !== 'pizza-upgrade'
+    );
     if (q) {
       return available.filter((p) => p.name.toLowerCase().includes(q));
     }
@@ -170,7 +172,7 @@ export const CustomerOrderPosTab: React.FC<CustomerOrderPosTabProps> = ({
             const qty = cart.find((c) => c.productId === product.id)?.quantity || 0;
             return (
               <div
-                key={product.id}
+                key={`${product.categoryId}-${product.id}`}
                 className="glass-panel rounded-2xl p-3 flex items-center justify-between gap-2"
               >
                 <div className="min-w-0">

@@ -19,8 +19,12 @@ var SHEET_SCHEMAS = [
     ],
   },
   {
+    name: 'Categories',
+    headers: ['id', 'name', 'badge', 'description', 'image', 'accentColor', 'sortOrder'],
+  },
+  {
     name: 'Products',
-    headers: ['id', 'categoryId', 'name', 'price', 'dietary', 'available', 'variants'],
+    headers: ['id', 'categoryId', 'name', 'price', 'dietary', 'available', 'variants', 'sortOrder'],
   },
   {
     name: 'Tables',
@@ -76,6 +80,21 @@ function getOrCreateSheet(ss, name, headers) {
     headerRange.setFontColor('#FFFFFF');
     headerRange.setFontWeight('bold');
     sheet.setFrozenRows(1);
+  } else if (headers && headers.length) {
+    // Automatically append any newly added schema columns (e.g. sortOrder on Products)
+    var existingLastCol = Math.max(1, sheet.getLastColumn());
+    var currentHeaders = sheet.getRange(1, 1, 1, existingLastCol).getValues()[0];
+    headers.forEach(function (h) {
+      if (currentHeaders.indexOf(h) === -1) {
+        var newCol = sheet.getLastColumn() + 1;
+        var cell = sheet.getRange(1, newCol);
+        cell.setValue(h);
+        cell.setBackground('#4A78D0');
+        cell.setFontColor('#FFFFFF');
+        cell.setFontWeight('bold');
+        currentHeaders.push(h);
+      }
+    });
   }
   return sheet;
 }
@@ -144,6 +163,7 @@ function doGet(e) {
   setupSheets();
 
   if (action === 'getSnapshot') {
+    var catSheet = ss.getSheetByName('Categories');
     var ordersSheet = ss.getSheetByName('Orders');
     var productsSheet = ss.getSheetByName('Products');
     var tablesSheet = ss.getSheetByName('Tables');
@@ -160,6 +180,7 @@ function doGet(e) {
     return ContentService.createTextOutput(
       JSON.stringify({
         ok: true,
+        categories: catSheet ? readRowsAsObjects(catSheet, tz) : [],
         orders: readRowsAsObjects(ordersSheet, tz),
         products: readRowsAsObjects(productsSheet, tz),
         tables: readRowsAsObjects(tablesSheet, tz),
@@ -179,6 +200,11 @@ function upsertRowById(sheet, idField, record) {
   var data = sheet.getDataRange().getValues();
   var headers = data[0];
   var idCol = headers.indexOf(idField);
+  var targetId = record && record[idField] !== undefined && record[idField] !== null ? String(record[idField]).trim() : '';
+  if (!targetId) {
+    targetId = idField + '-' + new Date().getTime() + '-' + Math.floor(Math.random() * 10000);
+    record[idField] = targetId;
+  }
   var rowValues = headers.map(function (h) {
     var v = record[h];
     if (typeof v === 'object' && v !== null) return JSON.stringify(v);
@@ -190,7 +216,8 @@ function upsertRowById(sheet, idField, record) {
   });
 
   for (var r = 1; r < data.length; r++) {
-    if (String(data[r][idCol]) === String(record[idField])) {
+    var rowId = String(data[r][idCol] || '').trim();
+    if (rowId !== '' && rowId === targetId) {
       sheet.getRange(r + 1, 1, 1, headers.length).setValues([rowValues]);
       return;
     }
@@ -199,13 +226,32 @@ function upsertRowById(sheet, idField, record) {
 }
 
 function deleteRowById(sheet, idField, targetId) {
+  var cleanTarget = targetId !== undefined && targetId !== null ? String(targetId).trim() : '';
+  if (!cleanTarget) return;
   var data = sheet.getDataRange().getValues();
   var idCol = data[0].indexOf(idField);
   for (var r = data.length - 1; r >= 1; r--) {
-    if (String(data[r][idCol]) === String(targetId)) {
+    var rowId = String(data[r][idCol] || '').trim();
+    if (rowId !== '' && rowId === cleanTarget) {
       sheet.deleteRow(r + 1);
     }
   }
+}
+
+function replaceAllRows(sheet, rowsList) {
+  if (!sheet || !Array.isArray(rowsList)) return;
+  var headers = sheet.getDataRange().getValues()[0];
+  if (sheet.getLastRow() > 1) {
+    sheet.getRange(2, 1, sheet.getLastRow() - 1, headers.length).clearContent();
+  }
+  if (!rowsList.length) return;
+  var matrix = rowsList.map(function (rec) {
+    return headers.map(function (h) {
+      var v = rec[h];
+      return typeof v === 'object' && v !== null ? JSON.stringify(v) : v !== undefined && v !== null ? v : '';
+    });
+  });
+  sheet.getRange(2, 1, matrix.length, headers.length).setValues(matrix);
 }
 
 function doPost(e) {
@@ -216,28 +262,26 @@ function doPost(e) {
   var payload = body.payload || {};
 
   if (action === 'seedInitialData') {
+    var catSheet = ss.getSheetByName('Categories');
     var prodSheet = ss.getSheetByName('Products');
     var tblSheet = ss.getSheetByName('Tables');
+    if (catSheet && catSheet.getLastRow() <= 1 && Array.isArray(payload.categories)) {
+      replaceAllRows(catSheet, payload.categories);
+    }
     if (prodSheet && prodSheet.getLastRow() <= 1 && Array.isArray(payload.products)) {
-      var pHeaders = prodSheet.getDataRange().getValues()[0];
-      var pRows = payload.products.map(function (rec) {
-        return pHeaders.map(function (h) {
-          var v = rec[h];
-          return typeof v === 'object' && v !== null ? JSON.stringify(v) : v !== undefined && v !== null ? v : '';
-        });
-      });
-      if (pRows.length) prodSheet.getRange(2, 1, pRows.length, pHeaders.length).setValues(pRows);
+      replaceAllRows(prodSheet, payload.products);
     }
     if (tblSheet && tblSheet.getLastRow() <= 1 && Array.isArray(payload.tables)) {
-      var tHeaders = tblSheet.getDataRange().getValues()[0];
-      var tRows = payload.tables.map(function (rec) {
-        return tHeaders.map(function (h) {
-          var v = rec[h];
-          return typeof v === 'object' && v !== null ? JSON.stringify(v) : v !== undefined && v !== null ? v : '';
-        });
-      });
-      if (tRows.length) tblSheet.getRange(2, 1, tRows.length, tHeaders.length).setValues(tRows);
+      replaceAllRows(tblSheet, payload.tables);
     }
+  } else if (action === 'reorderProducts') {
+    replaceAllRows(ss.getSheetByName('Products'), payload.products || []);
+  } else if (action === 'upsertCategory') {
+    upsertRowById(ss.getSheetByName('Categories'), 'id', payload);
+  } else if (action === 'deleteCategory') {
+    deleteRowById(ss.getSheetByName('Categories'), 'id', payload.categoryId);
+  } else if (action === 'reorderCategories') {
+    replaceAllRows(ss.getSheetByName('Categories'), payload.categories || []);
   } else if (action === 'createOrder') {
     upsertRowById(ss.getSheetByName('Orders'), 'id', payload.order);
     if (payload.loyalty) {

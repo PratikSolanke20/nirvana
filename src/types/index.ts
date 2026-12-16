@@ -7,6 +7,7 @@ export interface CategoryInfo {
   description: string;
   image: string;
   accentColor: 'blue' | 'peach' | 'lavender';
+  sortOrder?: number;
 }
 
 export interface Product {
@@ -17,6 +18,7 @@ export interface Product {
   dietary: DietaryType;
   available: boolean;
   variants?: string[]; // e.g. for Single Topping Pizza: Onion, Capsicum, Tomato, Corn
+  sortOrder?: number;
 }
 
 export interface CartItem {

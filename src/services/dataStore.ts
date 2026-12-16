@@ -143,10 +143,13 @@ function normalizeTables(rawTables: unknown[]): TableItem[] {
     .sort((a, b) => a.tableNumber - b.tableNumber);
 }
 
-function normalizeProducts(rawProducts: unknown[]): Product[] {
-  return rawProducts
+function normalizeProducts(rawProducts: unknown[]): { products: Product[]; repairedBlankIds: boolean } {
+  const seenIds = new Set<string>();
+  let repairedBlankIds = false;
+
+  const list = rawProducts
     .filter((p): p is Record<string, unknown> => Boolean(p && typeof p === 'object'))
-    .map((p) => {
+    .map((p, idx): Product => {
       let variants = p.variants;
       if (typeof variants === 'string' && variants.trim()) {
         try {
@@ -155,16 +158,153 @@ function normalizeProducts(rawProducts: unknown[]): Product[] {
           variants = undefined;
         }
       }
+      const catId = String(p.categoryId || 'pizza').trim() || 'pizza';
+      const name = String(p.name || '').trim();
+      let id = String(p.id || '').trim();
+      if (!id || seenIds.has(id)) {
+        repairedBlankIds = true;
+        const slug = name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '')
+          .slice(0, 18);
+        id = `prd-${catId}-${slug || 'item'}-${idx}`;
+        while (seenIds.has(id)) {
+          id = `${id}-${Math.random().toString(36).slice(2, 5)}`;
+        }
+      }
+      seenIds.add(id);
+
+      const rawSort = p.sortOrder !== undefined && p.sortOrder !== '' ? Number(p.sortOrder) : idx;
       return {
-        id: String(p.id || ''),
-        categoryId: String(p.categoryId || 'pizza'),
-        name: String(p.name || ''),
+        id,
+        categoryId: catId,
+        name,
         price: Number(p.price) || 0,
         dietary: (String(p.dietary || 'veg') as Product['dietary']) || 'veg',
         available: parseBool(p.available, true),
         variants: Array.isArray(variants) ? variants.map(String) : undefined,
+        sortOrder: Number.isFinite(rawSort) ? rawSort : idx,
       };
     });
+
+  list.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+  return { products: list, repairedBlankIds };
+}
+
+function normalizeCategories(rawCategories: unknown[]): CategoryInfo[] {
+  const seen = new Set<string>();
+  const list = rawCategories
+    .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
+    .map((c, idx): CategoryInfo => {
+      let id = String(c.id || '').trim();
+      if (!id || seen.has(id)) {
+        id = `cat-${idx}-${Date.now()}`;
+      }
+      seen.add(id);
+      const rawName = String(c.name || id).trim();
+      const name = id === 'coolers' && rawName.toLowerCase() === 'coolers' ? 'Hot and Cold Coffee' : rawName;
+      const accent = String(c.accentColor || 'blue');
+      const accentColor: CategoryInfo['accentColor'] =
+        accent === 'peach' ? 'peach' : accent === 'lavender' ? 'lavender' : 'blue';
+      const rawSort = c.sortOrder !== undefined && c.sortOrder !== '' ? Number(c.sortOrder) : idx;
+      return {
+        id,
+        name,
+        badge: c.badge ? String(c.badge) : undefined,
+        description: String(c.description || ''),
+        image: String(c.image || '/images/assets/pizza-board.webp'),
+        accentColor,
+        sortOrder: Number.isFinite(rawSort) ? rawSort : idx,
+      };
+    });
+  list.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+  return list;
+}
+
+const DELETED_CATS_KEY = 'nirvana_deleted_seed_cats_v1';
+const MIGRATED_CATALOG_KEY = 'nirvana_migrated_combo_cd_v1';
+
+function getDeletedSeedCats(): Set<string> {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(DELETED_CATS_KEY) || '[]'));
+  } catch {
+    return new Set();
+  }
+}
+
+function markSeedCatDeleted(catId: string): void {
+  try {
+    const set = getDeletedSeedCats();
+    set.add(catId);
+    localStorage.setItem(DELETED_CATS_KEY, JSON.stringify(Array.from(set)));
+  } catch {
+    // Ignore storage error
+  }
+}
+
+function ensureCatalogMigrations(
+  categories: CategoryInfo[],
+  products: Product[]
+): { categories: CategoryInfo[]; products: Product[]; addedCats: CategoryInfo[]; addedProducts: Product[] } {
+  const deleted = getDeletedSeedCats();
+  let nextCats = [...categories];
+  let nextProducts = [...products];
+  const addedCats: CategoryInfo[] = [];
+  const addedProducts: Product[] = [];
+
+  // Ensure Coolers is renamed to "Hot and Cold Coffee" if still named "Coolers"
+  nextCats = nextCats.map((c) =>
+    c.id === 'coolers' && c.name.trim().toLowerCase() === 'coolers'
+      ? { ...c, name: 'Hot and Cold Coffee', badge: 'Coffee & Chillers' }
+      : c
+  );
+
+  // Ensure Combo sits FIRST (before Pizza) if not yet present & not manually deleted
+  if (!nextCats.some((c) => c.id === 'combo') && !deleted.has('combo')) {
+    const comboCat = INITIAL_CATEGORIES.find((c) => c.id === 'combo');
+    if (comboCat) {
+      const pizzaIdx = nextCats.findIndex((c) => c.id === 'pizza');
+      if (pizzaIdx >= 0) {
+        nextCats.splice(pizzaIdx, 0, comboCat);
+      } else {
+        nextCats.unshift(comboCat);
+      }
+      addedCats.push(comboCat);
+    }
+  }
+
+  // Ensure Cold Drinks sits after Hot & Cold Coffee and before Mastani if not yet present & not manually deleted
+  if (!nextCats.some((c) => c.id === 'cold-drinks') && !deleted.has('cold-drinks')) {
+    const cdCat = INITIAL_CATEGORIES.find((c) => c.id === 'cold-drinks');
+    if (cdCat) {
+      const mastaniIdx = nextCats.findIndex((c) => c.id === 'mastani');
+      const coolersIdx = nextCats.findIndex((c) => c.id === 'coolers');
+      if (coolersIdx >= 0) {
+        nextCats.splice(coolersIdx + 1, 0, cdCat);
+      } else if (mastaniIdx >= 0) {
+        nextCats.splice(mastaniIdx, 0, cdCat);
+      } else {
+        nextCats.push(cdCat);
+      }
+      addedCats.push(cdCat);
+    }
+  }
+
+  nextCats = nextCats.map((c, idx) => ({ ...c, sortOrder: idx }));
+
+  if (!nextProducts.some((p) => p.categoryId === 'combo') && !deleted.has('combo')) {
+    const starterCombos = INITIAL_PRODUCTS.filter((p) => p.categoryId === 'combo');
+    nextProducts = [...starterCombos, ...nextProducts];
+    addedProducts.push(...starterCombos);
+  }
+  if (!nextProducts.some((p) => p.categoryId === 'cold-drinks') && !deleted.has('cold-drinks')) {
+    const starterCd = INITIAL_PRODUCTS.filter((p) => p.categoryId === 'cold-drinks');
+    nextProducts = [...nextProducts, ...starterCd];
+    addedProducts.push(...starterCd);
+  }
+
+  return { categories: nextCats, products: nextProducts, addedCats, addedProducts };
 }
 
 function normalizeExpenses(rawExpenses: unknown[]): ExpenseRecord[] {
@@ -238,11 +378,18 @@ export function loadState(): NirvanaState {
     }
     const parsed = JSON.parse(raw) as Partial<NirvanaState>;
     const base = createInitialState();
+    const normProds = parsed.products?.length
+      ? normalizeProducts(parsed.products).products
+      : base.products;
+    const normCats = parsed.categories?.length
+      ? normalizeCategories(parsed.categories)
+      : base.categories;
+    const migrated = ensureCatalogMigrations(normCats, normProds);
     return {
       ...base,
       ...parsed,
-      categories: base.categories,
-      products: parsed.products?.length ? parsed.products : base.products,
+      categories: migrated.categories,
+      products: migrated.products,
       tables: parsed.tables?.length ? parsed.tables : base.tables,
       orders: parsed.orders ? normalizeOrders(parsed.orders) : [],
       expenses: parsed.expenses ? normalizeExpenses(parsed.expenses) : [],
@@ -310,19 +457,42 @@ export async function syncFromClientSheet(): Promise<Partial<NirvanaState> | nul
       const current = loadState();
       const sheetHasProducts = Array.isArray(data.products) && data.products.length > 0;
       const sheetHasTables = Array.isArray(data.tables) && data.tables.length > 0;
+      const sheetHasCategories = Array.isArray(data.categories) && data.categories.length > 0;
 
-      // Auto-populate Client Google Sheet on first connection if Products or Tables tabs are still empty
-      if (!sheetHasProducts || !sheetHasTables) {
+      const normalizedRemoteProds = sheetHasProducts
+        ? normalizeProducts(data.products)
+        : { products: current.products, repairedBlankIds: false };
+      const normalizedRemoteCats = sheetHasCategories
+        ? normalizeCategories(data.categories)
+        : current.categories;
+
+      const migrated = ensureCatalogMigrations(normalizedRemoteCats, normalizedRemoteProds.products);
+
+      // Auto-populate Client Google Sheet if tabs are empty OR missing newly added sections/items OR repairing legacy blank IDs
+      if (!sheetHasProducts || !sheetHasTables || !sheetHasCategories) {
         void postToClientSheet('seedInitialData', {
-          products: !sheetHasProducts ? current.products : [],
+          products: !sheetHasProducts ? migrated.products : [],
           tables: !sheetHasTables ? current.tables : [],
+          categories: !sheetHasCategories ? migrated.categories : [],
         });
+      } else {
+        if (normalizedRemoteProds.repairedBlankIds) {
+          void postToClientSheet('reorderProducts', { products: migrated.products });
+        }
+        if (migrated.addedProducts.length > 0 && !localStorage.getItem(MIGRATED_CATALOG_KEY)) {
+          localStorage.setItem(MIGRATED_CATALOG_KEY, '1');
+          migrated.addedProducts.forEach((p) => void postToClientSheet('upsertProduct', p));
+        }
+        if (migrated.addedCats.length > 0) {
+          migrated.addedCats.forEach((c) => void postToClientSheet('upsertCategory', c));
+        }
       }
 
       const normalizedOrders = Array.isArray(data.orders) ? normalizeOrders(data.orders) : current.orders;
       const merged: NirvanaState = {
         ...current,
-        products: sheetHasProducts ? normalizeProducts(data.products) : current.products,
+        categories: migrated.categories,
+        products: migrated.products,
         tables: sheetHasTables ? normalizeTables(data.tables) : current.tables,
         orders: normalizedOrders,
         expenses: Array.isArray(data.expenses) ? normalizeExpenses(data.expenses) : current.expenses,
@@ -573,32 +743,173 @@ export function deleteExpenseFromStore(expenseId: string): NirvanaState {
 
 export function upsertProductInStore(product: Omit<Product, 'id'> & { id?: string }): NirvanaState {
   const state = loadState();
+  const cleanIncomingId = product.id?.trim();
+  const existing = cleanIncomingId ? state.products.find((p) => p.id === cleanIncomingId) : undefined;
+
+  let savedProduct: Product;
   let updatedProducts: Product[];
-  if (product.id && state.products.some((p) => p.id === product.id)) {
-    updatedProducts = state.products.map((p) =>
-      p.id === product.id ? ({ ...p, ...product } as Product) : p
-    );
-  } else {
-    const newProduct: Product = {
+
+  if (existing) {
+    savedProduct = {
+      ...existing,
       ...product,
-      id: `prd-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      id: existing.id,
+      sortOrder: product.sortOrder ?? existing.sortOrder ?? 0,
     };
-    updatedProducts = [newProduct, ...state.products];
+    updatedProducts = state.products.map((p) => (p.id === existing.id ? savedProduct : p));
+  } else {
+    const newId = `prd-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const maxSort = state.products.reduce((m, p) => Math.max(m, p.sortOrder ?? 0), 0);
+    savedProduct = {
+      ...product,
+      id: newId,
+      sortOrder: product.sortOrder ?? maxSort + 1,
+    };
+    updatedProducts = [savedProduct, ...state.products];
   }
+
   const nextState = { ...state, products: updatedProducts };
   saveState(nextState);
-  void postToClientSheet('upsertProduct', product);
+  void postToClientSheet('upsertProduct', savedProduct);
   return nextState;
 }
 
 export function deleteProductFromStore(productId: string): NirvanaState {
   const state = loadState();
+  const cleanId = productId?.trim();
+  if (!cleanId) return state;
   const nextState = {
     ...state,
-    products: state.products.filter((p) => p.id !== productId),
+    products: state.products.filter((p) => p.id !== cleanId),
   };
   saveState(nextState);
-  void postToClientSheet('deleteProduct', { productId });
+  void postToClientSheet('deleteProduct', { productId: cleanId });
+  return nextState;
+}
+
+export function reorderProductsInCategory(categoryId: string, orderedCategoryProductIds: string[]): NirvanaState {
+  const state = loadState();
+  const orderIndexMap = new Map<string, number>();
+  orderedCategoryProductIds.forEach((id, idx) => orderIndexMap.set(id, idx));
+
+  const otherProducts = state.products.filter((p) => p.categoryId !== categoryId);
+  const reorderedCategoryProducts = state.products
+    .filter((p) => p.categoryId === categoryId)
+    .sort((a, b) => (orderIndexMap.get(a.id) ?? 9999) - (orderIndexMap.get(b.id) ?? 9999));
+
+  // Preserve category block order and re-index sequential sortOrder across all products
+  const firstCatPos = state.products.findIndex((p) => p.categoryId === categoryId);
+  const combined: Product[] = [];
+  if (firstCatPos === -1) {
+    combined.push(...otherProducts, ...reorderedCategoryProducts);
+  } else {
+    let inserted = false;
+    state.products.forEach((p) => {
+      if (p.categoryId === categoryId) {
+        if (!inserted) {
+          combined.push(...reorderedCategoryProducts);
+          inserted = true;
+        }
+      } else {
+        combined.push(p);
+      }
+    });
+  }
+
+  const finalized = combined.map((p, idx) => ({ ...p, sortOrder: idx }));
+  const nextState = { ...state, products: finalized };
+  saveState(nextState);
+  void postToClientSheet('reorderProducts', { products: finalized });
+  return nextState;
+}
+
+export function upsertCategoryInStore(
+  category: Omit<CategoryInfo, 'id'> & { id?: string; insertAt?: 'start' | 'end' | string }
+): NirvanaState {
+  const state = loadState();
+  const cleanId = category.id?.trim();
+  const existing = cleanId ? state.categories.find((c) => c.id === cleanId) : undefined;
+
+  let updatedCategories: CategoryInfo[];
+  let savedCategory: CategoryInfo;
+
+  if (existing) {
+    savedCategory = {
+      id: existing.id,
+      name: category.name.trim(),
+      badge: category.badge?.trim() || undefined,
+      description: category.description.trim(),
+      image: category.image || existing.image,
+      accentColor: category.accentColor || existing.accentColor,
+      sortOrder: existing.sortOrder,
+    };
+    updatedCategories = state.categories.map((c) => (c.id === existing.id ? savedCategory : c));
+  } else {
+    const slug = category.name
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 24);
+    const newId = `${slug || 'section'}-${Date.now().toString(36)}`;
+    savedCategory = {
+      id: newId,
+      name: category.name.trim(),
+      badge: category.badge?.trim() || undefined,
+      description: category.description.trim(),
+      image: category.image || '/images/assets/pizza-board.webp',
+      accentColor: category.accentColor || 'blue',
+    };
+    const nextList = [...state.categories];
+    if (category.insertAt === 'start') {
+      nextList.unshift(savedCategory);
+    } else if (category.insertAt && category.insertAt !== 'end') {
+      const afterIdx = nextList.findIndex((c) => c.id === category.insertAt);
+      if (afterIdx >= 0) nextList.splice(afterIdx + 1, 0, savedCategory);
+      else nextList.push(savedCategory);
+    } else {
+      nextList.push(savedCategory);
+    }
+    updatedCategories = nextList;
+  }
+
+  updatedCategories = updatedCategories.map((c, idx) => ({ ...c, sortOrder: idx }));
+  const savedWithSort = updatedCategories.find((c) => c.id === savedCategory.id) || savedCategory;
+
+  const nextState = { ...state, categories: updatedCategories };
+  saveState(nextState);
+  void postToClientSheet('upsertCategory', savedWithSort);
+  void postToClientSheet('reorderCategories', { categories: updatedCategories });
+  return nextState;
+}
+
+export function reorderCategoriesInStore(orderedCategoryIds: string[]): NirvanaState {
+  const state = loadState();
+  const orderMap = new Map<string, number>();
+  orderedCategoryIds.forEach((id, idx) => orderMap.set(id, idx));
+  const sorted = [...state.categories]
+    .sort((a, b) => (orderMap.get(a.id) ?? 9999) - (orderMap.get(b.id) ?? 9999))
+    .map((c, idx) => ({ ...c, sortOrder: idx }));
+  const nextState = { ...state, categories: sorted };
+  saveState(nextState);
+  void postToClientSheet('reorderCategories', { categories: sorted });
+  return nextState;
+}
+
+export function deleteCategoryFromStore(categoryId: string): NirvanaState {
+  const state = loadState();
+  const cleanId = categoryId?.trim();
+  if (!cleanId) return state;
+  markSeedCatDeleted(cleanId);
+  const nextCategories = state.categories
+    .filter((c) => c.id !== cleanId)
+    .map((c, idx) => ({ ...c, sortOrder: idx }));
+  const nextState = {
+    ...state,
+    categories: nextCategories,
+  };
+  saveState(nextState);
+  void postToClientSheet('deleteCategory', { categoryId: cleanId });
   return nextState;
 }
 

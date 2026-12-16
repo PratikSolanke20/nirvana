@@ -2,12 +2,22 @@ import { CategoryInfo, Product, ReviewTemplate, TableItem } from '../types';
 
 export const INITIAL_CATEGORIES: CategoryInfo[] = [
   {
+    id: 'combo',
+    name: 'Combo',
+    badge: 'Best Value',
+    description: 'Handpicked value pairings combining our favorite pizzas, burgers, shakes, and scoops.',
+    image: '/images/assets/combo.png',
+    accentColor: 'peach',
+    sortOrder: 0,
+  },
+  {
     id: 'pizza',
     name: 'Pizza',
     badge: 'R8 • 8 Inch',
     description: 'Hand-stretched golden crust baked fresh with rich mozzarella and signature house sauces.',
     image: '/images/assets/pizza-board.webp',
     accentColor: 'peach',
+    sortOrder: 1,
   },
   {
     id: 'double-topping-pizza',
@@ -91,10 +101,18 @@ export const INITIAL_CATEGORIES: CategoryInfo[] = [
   },
   {
     id: 'coolers',
-    name: 'Coolers',
-    badge: 'Cold Coffee',
-    description: 'Chilled thick cold coffees crafted the Nirvana way — with crush, creamy ice-cream, or special blend.',
+    name: 'Hot and Cold Coffee',
+    badge: 'Coffee & Chillers',
+    description: 'Signature blended cold coffees, hot brews, crush blends, and ice-cream coffee floats.',
     image: '/images/assets/cooler.webp',
+    accentColor: 'blue',
+  },
+  {
+    id: 'cold-drinks',
+    name: 'Cold Drinks',
+    badge: 'Chilled Fizz',
+    description: 'Ice-cold aerated soft drinks, fizzy coolers, fresh lime sodas, and instant refreshers.',
+    image: '/images/assets/cold-drinks.png',
     accentColor: 'blue',
   },
   {
@@ -124,6 +142,18 @@ export const INITIAL_CATEGORIES: CategoryInfo[] = [
 ];
 
 export const INITIAL_PRODUCTS: Product[] = [
+  // COMBO MEALS (10 Items — editable in Admin)
+  { id: 'cmb-01', categoryId: 'combo', name: 'Double Cheese Pizza + Chocolate Ice-Cream', price: 199, dietary: 'veg', available: true },
+  { id: 'cmb-02', categoryId: 'combo', name: 'Veg Margarita Pizza + Thick Cold Coffee', price: 189, dietary: 'veg', available: true },
+  { id: 'cmb-03', categoryId: 'combo', name: 'Simple Veg Pizza + Mango Milkshake', price: 215, dietary: 'veg', available: true },
+  { id: 'cmb-04', categoryId: 'combo', name: 'Aloo Patty Burger + Salted Fries + Coke', price: 139, dietary: 'veg', available: true },
+  { id: 'cmb-05', categoryId: 'combo', name: 'Veg Cheese Burger + Peri Peri Fries', price: 145, dietary: 'veg', available: true },
+  { id: 'cmb-06', categoryId: 'combo', name: 'Veg Cheese Grilled Sandwich + Cold Coffee', price: 115, dietary: 'veg', available: true },
+  { id: 'cmb-07', categoryId: 'combo', name: 'White Pasta + Salted Fries + Sprite', price: 189, dietary: 'veg', available: true },
+  { id: 'cmb-08', categoryId: 'combo', name: 'Cheese Maggie + Oreo Milkshake', price: 125, dietary: 'veg', available: true },
+  { id: 'cmb-09', categoryId: 'combo', name: 'Classic Chicken Burger + Peri Peri Fries + Pepsi', price: 189, dietary: 'non-veg', available: true },
+  { id: 'cmb-10', categoryId: 'combo', name: 'Paneer Deluxe Pizza + 2x Chocolate Ice-Cream', price: 299, dietary: 'veg', available: true },
+
   // PIZZA (R8)
   { id: 'pz-01', categoryId: 'pizza', name: 'Veg Margarita', price: 149, dietary: 'veg', available: true },
   { id: 'pz-02', categoryId: 'pizza', name: 'Double Cheese', price: 159, dietary: 'veg', available: true },
@@ -234,11 +264,23 @@ export const INITIAL_PRODUCTS: Product[] = [
   { id: 'ic-02', categoryId: 'ice-cream', name: 'Chocolate Ice-Cream', price: 49, dietary: 'veg', available: true },
   { id: 'ic-03', categoryId: 'ice-cream', name: 'Vanilla Ice-Cream', price: 49, dietary: 'veg', available: true },
 
-  // COOLERS
+  // COOLERS -> HOT AND COLD COFFEE
   { id: 'cl-01', categoryId: 'coolers', name: 'Thick Cold Coffee', price: 49, dietary: 'beverage', available: true },
   { id: 'cl-02', categoryId: 'coolers', name: 'Thick Cold Coffee With Crush', price: 59, dietary: 'beverage', available: true },
   { id: 'cl-03', categoryId: 'coolers', name: 'Cold Coffee With Ice-Cream', price: 79, dietary: 'beverage', available: true },
   { id: 'cl-04', categoryId: 'coolers', name: "Nirvana's Special Cold Coffee", price: 69, dietary: 'beverage', available: true },
+
+  // COLD DRINKS (10 Items — editable in Admin)
+  { id: 'cd-01', categoryId: 'cold-drinks', name: 'Coca-Cola (Chilled)', price: 30, dietary: 'beverage', available: true },
+  { id: 'cd-02', categoryId: 'cold-drinks', name: 'Sprite (Lemon Lime)', price: 30, dietary: 'beverage', available: true },
+  { id: 'cd-03', categoryId: 'cold-drinks', name: 'Thums Up', price: 30, dietary: 'beverage', available: true },
+  { id: 'cd-04', categoryId: 'cold-drinks', name: 'Pepsi', price: 30, dietary: 'beverage', available: true },
+  { id: 'cd-05', categoryId: 'cold-drinks', name: 'Mountain Dew', price: 30, dietary: 'beverage', available: true },
+  { id: 'cd-06', categoryId: 'cold-drinks', name: 'Fanta Orange', price: 30, dietary: 'beverage', available: true },
+  { id: 'cd-07', categoryId: 'cold-drinks', name: 'Limca', price: 30, dietary: 'beverage', available: true },
+  { id: 'cd-08', categoryId: 'cold-drinks', name: 'Fresh Lime Soda (Sweet / Salted)', price: 45, dietary: 'beverage', available: true },
+  { id: 'cd-09', categoryId: 'cold-drinks', name: 'Masala Jeera Soda', price: 45, dietary: 'beverage', available: true },
+  { id: 'cd-10', categoryId: 'cold-drinks', name: 'Virgin Mint Mojito', price: 79, dietary: 'beverage', available: true },
 
   // MASTANI
   { id: 'mt-01', categoryId: 'mastani', name: 'Mango Mastani', price: 89, dietary: 'beverage', available: true },

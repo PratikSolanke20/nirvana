@@ -62,7 +62,7 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
   }, [state.orders, activeTable]);
 
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>(
-    state.categories[0]?.id || 'pizza'
+    state.categories[0]?.id || 'combo'
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -269,8 +269,8 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
         return p.name.toLowerCase().includes(q) || catName.includes(q);
       });
     }
-    return availableOnly.filter((p) => p.categoryId === selectedCategoryId);
-  }, [searchQuery, selectedCategoryId, state.products, state.categories]);
+    return availableOnly.filter((p) => p.categoryId === (activeCategory?.id || selectedCategoryId));
+  }, [searchQuery, selectedCategoryId, activeCategory, state.products, state.categories]);
 
   const handleConfirmOrder = async (details: {
     customerName: string;
@@ -566,7 +566,7 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
 
                 return (
                   <div
-                    key={product.id}
+                    key={`${product.categoryId}-${product.id}`}
                     className={`card-3d rounded-[20px] px-4 py-3.5 flex items-center justify-between gap-3 border transition-all ${
                       qty > 0
                         ? 'bg-white border-[#5D8FE0] shadow-[0_12px_28px_-10px_rgba(78,127,217,0.28)]'
