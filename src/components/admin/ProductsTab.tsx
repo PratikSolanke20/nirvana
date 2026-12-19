@@ -47,6 +47,11 @@ export const ProductsTab: React.FC<ProductsTabProps> = ({ state, onRefreshState 
     (Partial<Product> & { variantsText?: string }) | null
   >(null);
   const [editingSection, setEditingSection] = useState<SectionDraft | null>(null);
+  const [confirmDeleteSection, setConfirmDeleteSection] = useState<{
+    id: string;
+    name: string;
+    itemCount: number;
+  } | null>(null);
   const [autoRemoveBg, setAutoRemoveBg] = useState(true);
   const [processingImage, setProcessingImage] = useState(false);
 
@@ -308,17 +313,21 @@ export const ProductsTab: React.FC<ProductsTabProps> = ({ state, onRefreshState 
                         <ImagePlus className="h-3.5 w-3.5" />
                         <span>Edit &amp; Image</span>
                       </button>
-                      {state.categories.length > 1 && items.length === 0 && (
+                      {state.categories.length > 1 && (
                         <button
                           type="button"
-                          onClick={() => {
-                            deleteCategoryFromStore(category.id);
-                            onRefreshState();
-                          }}
-                          className="p-1.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 cursor-pointer"
-                          title="Delete Empty Section"
+                          onClick={() =>
+                            setConfirmDeleteSection({
+                              id: category.id,
+                              name: category.name,
+                              itemCount: items.length,
+                            })
+                          }
+                          className="px-2.5 py-1.5 rounded-full bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                          title={`Delete ${category.name} section`}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
+                          <span className="hidden sm:inline">Delete Section</span>
                         </button>
                       )}
                     </>
@@ -748,6 +757,50 @@ export const ProductsTab: React.FC<ProductsTabProps> = ({ state, onRefreshState 
               {editingSection.id ? 'Save Section & Image' : 'Create Menu Section'}
             </button>
           </form>
+        </div>
+      )}
+
+      {/* Confirm Delete Section Modal */}
+      {confirmDeleteSection && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1B29]/55 backdrop-blur-sm p-4">
+          <div className="w-full max-w-sm rounded-[28px] bg-[#F6F5FC] border border-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="h-11 w-11 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                <Trash2 className="h-5 w-5" />
+              </div>
+              <div>
+                <h4 className="font-display font-extrabold text-base text-[#1C1B29]">
+                  Delete &ldquo;{confirmDeleteSection.name}&rdquo; Section?
+                </h4>
+                <p className="text-xs text-[#7B7894]">
+                  {confirmDeleteSection.itemCount > 0
+                    ? `This will remove "${confirmDeleteSection.name}" and its ${confirmDeleteSection.itemCount} item${confirmDeleteSection.itemCount === 1 ? '' : 's'} from Admin & Customer QR Menu.`
+                    : `This will remove the "${confirmDeleteSection.name}" section from your menu.`}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteSection(null)}
+                className="py-2.5 px-4 rounded-full bg-white border border-[#E9E8F8] text-xs font-bold text-[#4D4B63] hover:bg-[#E9E8F8] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteCategoryFromStore(confirmDeleteSection.id);
+                  setConfirmDeleteSection(null);
+                  onRefreshState();
+                }}
+                className="py-2.5 px-4 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-md cursor-pointer"
+              >
+                Yes, Delete
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -938,17 +938,23 @@ export function reorderCategoriesInStore(orderedCategoryIds: string[]): NirvanaS
 export function deleteCategoryFromStore(categoryId: string): NirvanaState {
   const state = loadState();
   const cleanId = categoryId?.trim();
-  if (!cleanId) return state;
+  if (!cleanId || state.categories.length <= 1) return state;
   markSeedCatDeleted(cleanId);
   const nextCategories = state.categories
     .filter((c) => c.id !== cleanId)
     .map((c, idx) => ({ ...c, sortOrder: idx }));
+  const nextProducts = state.products
+    .filter((p) => p.categoryId !== cleanId)
+    .map((p, idx) => ({ ...p, sortOrder: idx }));
   const nextState = {
     ...state,
     categories: nextCategories,
+    products: nextProducts,
   };
   saveState(nextState);
   enqueueCatalogMutation('deleteCategory', { categoryId: cleanId });
+  enqueueCatalogMutation('reorderCategories', { categories: nextCategories });
+  enqueueCatalogMutation('reorderProducts', { products: nextProducts });
   return nextState;
 }
 

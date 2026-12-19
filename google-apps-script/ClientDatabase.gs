@@ -280,6 +280,7 @@ function doPost(e) {
     upsertRowById(ss.getSheetByName('Categories'), 'id', payload);
   } else if (action === 'deleteCategory') {
     deleteRowById(ss.getSheetByName('Categories'), 'id', payload.categoryId);
+    deleteRowById(ss.getSheetByName('Products'), 'categoryId', payload.categoryId);
   } else if (action === 'reorderCategories') {
     replaceAllRows(ss.getSheetByName('Categories'), payload.categories || []);
   } else if (action === 'createOrder') {
