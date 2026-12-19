@@ -1,13 +1,15 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BellRing,
   CheckCircle2,
+  Clock,
   Droplets,
   IndianRupee,
   TrendingDown,
   TrendingUp,
   Users,
 } from 'lucide-react';
+import { CAFE_CONFIG } from '../../config/cafeConfig';
 import { acknowledgeServiceRequest, NirvanaState } from '../../services/dataStore';
 import { PaymentMethod } from '../../types';
 import { formatCurrency, formatTime12h, getLocalDateKey } from '../../utils/format';
@@ -41,6 +43,14 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
   const [periodFilter, setPeriodFilter] = useState<PeriodFilterValue>(() =>
     createDefaultPeriodFilter()
   );
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const filteredOrders = useMemo(
     () => state.orders.filter((o) => matchesPeriodFilter(o.dateKey, periodFilter)),
@@ -375,6 +385,18 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
               const primary = group[0];
               const totalBill = group.reduce((sum, o) => sum + o.grandTotal, 0);
               const allCompleted = group.every((o) => o.status === 'completed');
+              const activePendingOrders = group.filter((o) => o.status === 'pending');
+              const timerOriginMs = activePendingOrders.length
+                ? Math.max(...activePendingOrders.map((o) => new Date(o.createdAt).getTime()))
+                : new Date(primary.createdAt).getTime();
+              const prepTotalSec = CAFE_CONFIG.orderPrepMinutes * 60;
+              const elapsedSec = Math.max(0, Math.floor((nowMs - timerOriginMs) / 1000));
+              const remainingSec = Math.max(0, prepTotalSec - elapsedSec);
+              const timerMins = String(Math.floor(remainingSec / 60)).padStart(2, '0');
+              const timerSecs = String(remainingSec % 60).padStart(2, '0');
+              const timerProgressPct = Math.min(100, Math.round((elapsedSec / prepTotalSec) * 100));
+              const timerUrgent = remainingSec > 0 && remainingSec <= 180;
+              const timerDue = remainingSec === 0;
 
               return (
                 <div
@@ -437,7 +459,42 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between md:justify-end gap-4 shrink-0">
+                  <div className="flex items-center justify-between md:justify-end gap-3 sm:gap-4 shrink-0 flex-wrap">
+                    {!allCompleted && (
+                      <div
+                        className={`rounded-2xl px-3.5 py-2 min-w-[134px] border transition-colors ${
+                          timerDue
+                            ? 'bg-rose-50 border-rose-200 text-rose-700'
+                            : timerUrgent
+                              ? 'bg-[#FDF0EB] border-[#F5B69E] text-[#9A3412]'
+                              : 'bg-gradient-to-br from-[#EBF3FE] via-white to-[#FDF0EB]/60 border-[#8DB9F0]/45 text-[#1C1B29]'
+                        }`}
+                        title="Synchronized 15-minute customer preparation countdown"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider opacity-80">
+                            <Clock className="h-3 w-3" />
+                            <span>{timerDue ? 'Due Now' : 'Prep Timer'}</span>
+                          </span>
+                          <span className="font-mono-num font-extrabold text-sm">
+                            {timerMins}:{timerSecs}
+                          </span>
+                        </div>
+                        <div className="w-full h-1.5 rounded-full bg-white/80 overflow-hidden mt-1.5 border border-black/5">
+                          <div
+                            className={`h-full rounded-full transition-all duration-1000 ${
+                              timerDue
+                                ? 'bg-rose-500'
+                                : timerUrgent
+                                  ? 'bg-[#E07A4D]'
+                                  : 'bg-gradient-to-r from-[#8DB9F0] to-[#F5B69E]'
+                            }`}
+                            style={{ width: `${Math.max(5, timerProgressPct)}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
                     <div className="text-right">
                       <p className="text-[10px] uppercase tracking-wider text-[#7B7894] font-bold">
                         Combined Bill

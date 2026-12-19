@@ -425,6 +425,19 @@ export function subscribeToStateChanges(callback: (state: NirvanaState) => void)
   };
 }
 
+let pendingCatalogSyncCount = 0;
+let catalogLockUntilMs = 0;
+let lastCatalogMutationAt = 0;
+let catalogWriteQueue: Promise<void> = Promise.resolve();
+
+function isCatalogSyncLocked(syncStartedAt: number): boolean {
+  return (
+    pendingCatalogSyncCount > 0 ||
+    Date.now() < catalogLockUntilMs ||
+    lastCatalogMutationAt >= syncStartedAt
+  );
+}
+
 /**
  * Syncs an action asynchronously with the Client Google Apps Script Web App if configured.
  * Uses text/plain to prevent CORS preflight rejections on Google Apps Script.
@@ -444,55 +457,83 @@ async function postToClientSheet(action: string, payload: unknown): Promise<void
 }
 
 /**
+ * Serializes product & category writes and locks remote catalog overwrites during & shortly
+ * after mutations so periodic polling never snaps reordered/edited items back to old state.
+ */
+function enqueueCatalogMutation(action: string, payload: unknown): void {
+  pendingCatalogSyncCount += 1;
+  lastCatalogMutationAt = Date.now();
+  catalogLockUntilMs = Math.max(catalogLockUntilMs, Date.now() + 8000);
+
+  catalogWriteQueue = catalogWriteQueue
+    .then(() => postToClientSheet(action, payload))
+    .catch(() => {})
+    .finally(() => {
+      pendingCatalogSyncCount = Math.max(0, pendingCatalogSyncCount - 1);
+      catalogLockUntilMs = Math.max(catalogLockUntilMs, Date.now() + 3000);
+    });
+}
+
+/**
  * Pulls live snapshot from Client Google Sheet if configured.
  */
 export async function syncFromClientSheet(): Promise<Partial<NirvanaState> | null> {
   const url = getClientScriptUrl();
   if (!url) return null;
+  const syncStartedAt = Date.now();
   try {
-    const res = await fetch(`${url}?action=getSnapshot`);
+    const res = await fetch(`${url}?action=getSnapshot&t=${syncStartedAt}`, { cache: 'no-store' });
     if (!res.ok) return null;
     const data = await res.json();
     if (data && data.ok) {
       const current = loadState();
+      const catalogLocked = isCatalogSyncLocked(syncStartedAt);
+
       const sheetHasProducts = Array.isArray(data.products) && data.products.length > 0;
       const sheetHasTables = Array.isArray(data.tables) && data.tables.length > 0;
       const sheetHasCategories = Array.isArray(data.categories) && data.categories.length > 0;
 
-      const normalizedRemoteProds = sheetHasProducts
-        ? normalizeProducts(data.products)
-        : { products: current.products, repairedBlankIds: false };
-      const normalizedRemoteCats = sheetHasCategories
-        ? normalizeCategories(data.categories)
-        : current.categories;
+      let nextCategories = current.categories;
+      let nextProducts = current.products;
 
-      const migrated = ensureCatalogMigrations(normalizedRemoteCats, normalizedRemoteProds.products);
+      if (!catalogLocked) {
+        const normalizedRemoteProds = sheetHasProducts
+          ? normalizeProducts(data.products)
+          : { products: current.products, repairedBlankIds: false };
+        const normalizedRemoteCats = sheetHasCategories
+          ? normalizeCategories(data.categories)
+          : current.categories;
 
-      // Auto-populate Client Google Sheet if tabs are empty OR missing newly added sections/items OR repairing legacy blank IDs
-      if (!sheetHasProducts || !sheetHasTables || !sheetHasCategories) {
-        void postToClientSheet('seedInitialData', {
-          products: !sheetHasProducts ? migrated.products : [],
-          tables: !sheetHasTables ? current.tables : [],
-          categories: !sheetHasCategories ? migrated.categories : [],
-        });
-      } else {
-        if (normalizedRemoteProds.repairedBlankIds) {
-          void postToClientSheet('reorderProducts', { products: migrated.products });
-        }
-        if (migrated.addedProducts.length > 0 && !localStorage.getItem(MIGRATED_CATALOG_KEY)) {
-          localStorage.setItem(MIGRATED_CATALOG_KEY, '1');
-          migrated.addedProducts.forEach((p) => void postToClientSheet('upsertProduct', p));
-        }
-        if (migrated.addedCats.length > 0) {
-          migrated.addedCats.forEach((c) => void postToClientSheet('upsertCategory', c));
+        const migrated = ensureCatalogMigrations(normalizedRemoteCats, normalizedRemoteProds.products);
+        nextCategories = migrated.categories;
+        nextProducts = migrated.products;
+
+        // Auto-populate Client Google Sheet if tabs are empty OR missing newly added sections/items OR repairing legacy blank IDs
+        if (!sheetHasProducts || !sheetHasTables || !sheetHasCategories) {
+          void postToClientSheet('seedInitialData', {
+            products: !sheetHasProducts ? migrated.products : [],
+            tables: !sheetHasTables ? current.tables : [],
+            categories: !sheetHasCategories ? migrated.categories : [],
+          });
+        } else {
+          if (normalizedRemoteProds.repairedBlankIds) {
+            enqueueCatalogMutation('reorderProducts', { products: migrated.products });
+          }
+          if (migrated.addedProducts.length > 0 && !localStorage.getItem(MIGRATED_CATALOG_KEY)) {
+            localStorage.setItem(MIGRATED_CATALOG_KEY, '1');
+            migrated.addedProducts.forEach((p) => enqueueCatalogMutation('upsertProduct', p));
+          }
+          if (migrated.addedCats.length > 0) {
+            migrated.addedCats.forEach((c) => enqueueCatalogMutation('upsertCategory', c));
+          }
         }
       }
 
       const normalizedOrders = Array.isArray(data.orders) ? normalizeOrders(data.orders) : current.orders;
       const merged: NirvanaState = {
         ...current,
-        categories: migrated.categories,
-        products: migrated.products,
+        categories: nextCategories,
+        products: nextProducts,
         tables: sheetHasTables ? normalizeTables(data.tables) : current.tables,
         orders: normalizedOrders,
         expenses: Array.isArray(data.expenses) ? normalizeExpenses(data.expenses) : current.expenses,
@@ -770,7 +811,7 @@ export function upsertProductInStore(product: Omit<Product, 'id'> & { id?: strin
 
   const nextState = { ...state, products: updatedProducts };
   saveState(nextState);
-  void postToClientSheet('upsertProduct', savedProduct);
+  enqueueCatalogMutation('upsertProduct', savedProduct);
   return nextState;
 }
 
@@ -783,7 +824,7 @@ export function deleteProductFromStore(productId: string): NirvanaState {
     products: state.products.filter((p) => p.id !== cleanId),
   };
   saveState(nextState);
-  void postToClientSheet('deleteProduct', { productId: cleanId });
+  enqueueCatalogMutation('deleteProduct', { productId: cleanId });
   return nextState;
 }
 
@@ -819,7 +860,7 @@ export function reorderProductsInCategory(categoryId: string, orderedCategoryPro
   const finalized = combined.map((p, idx) => ({ ...p, sortOrder: idx }));
   const nextState = { ...state, products: finalized };
   saveState(nextState);
-  void postToClientSheet('reorderProducts', { products: finalized });
+  enqueueCatalogMutation('reorderProducts', { products: finalized });
   return nextState;
 }
 
@@ -874,12 +915,10 @@ export function upsertCategoryInStore(
   }
 
   updatedCategories = updatedCategories.map((c, idx) => ({ ...c, sortOrder: idx }));
-  const savedWithSort = updatedCategories.find((c) => c.id === savedCategory.id) || savedCategory;
 
   const nextState = { ...state, categories: updatedCategories };
   saveState(nextState);
-  void postToClientSheet('upsertCategory', savedWithSort);
-  void postToClientSheet('reorderCategories', { categories: updatedCategories });
+  enqueueCatalogMutation('reorderCategories', { categories: updatedCategories });
   return nextState;
 }
 
@@ -892,7 +931,7 @@ export function reorderCategoriesInStore(orderedCategoryIds: string[]): NirvanaS
     .map((c, idx) => ({ ...c, sortOrder: idx }));
   const nextState = { ...state, categories: sorted };
   saveState(nextState);
-  void postToClientSheet('reorderCategories', { categories: sorted });
+  enqueueCatalogMutation('reorderCategories', { categories: sorted });
   return nextState;
 }
 
@@ -909,7 +948,7 @@ export function deleteCategoryFromStore(categoryId: string): NirvanaState {
     categories: nextCategories,
   };
   saveState(nextState);
-  void postToClientSheet('deleteCategory', { categoryId: cleanId });
+  enqueueCatalogMutation('deleteCategory', { categoryId: cleanId });
   return nextState;
 }
 

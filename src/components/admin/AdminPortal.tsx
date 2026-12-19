@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BarChart3,
+  Bell,
   ClipboardList,
   Coffee,
+  Droplets,
   LayoutDashboard,
   Lock,
   LogOut,
@@ -12,7 +14,11 @@ import {
   QrCode,
   Receipt,
   RefreshCw,
+  Settings,
   ShieldAlert,
+  UtensilsCrossed,
+  Volume2,
+  VolumeX,
   Wallet,
   X,
 } from 'lucide-react';
@@ -23,6 +29,13 @@ import {
   syncFromClientSheet,
 } from '../../services/dataStore';
 import { ReceiptPayload, checkPrintBridgeHealth, printKitchenKOT, printKitchenServiceSlip, sendTestUsbPrint } from '../../services/printService';
+import {
+  AdminBellKind,
+  isAdminBellEnabled,
+  ringAdminBell,
+  setAdminBellEnabled,
+  unlockAdminAudio,
+} from '../../utils/adminBell';
 import { getLocalDateKey } from '../../utils/format';
 import { DeveloperFooter } from '../common/DeveloperFooter';
 import { NirvanaLogo } from '../common/NirvanaLogo';
@@ -100,6 +113,28 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ state, onRefreshState 
   const [showPrinterPanel, setShowPrinterPanel] = useState(false);
   const [testPrintStatus, setTestPrintStatus] = useState<string | null>(null);
   const [syncingNow, setSyncingNow] = useState(false);
+  const [bellEnabled, setBellEnabled] = useState<boolean>(() => isAdminBellEnabled());
+  const [adminAlertToast, setAdminAlertToast] = useState<{
+    id: string;
+    kind: AdminBellKind;
+    title: string;
+    subtitle: string;
+  } | null>(null);
+
+  const knownBellOrderIdsRef = useRef<Set<string> | null>(null);
+  const knownBellSrvIdsRef = useRef<Set<string> | null>(null);
+  const bellEnabledRef = useRef(bellEnabled);
+  bellEnabledRef.current = bellEnabled;
+
+  // Unlock Web Audio context smoothly on first interaction inside Admin Portal
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const onFirstTap = () => {
+      void unlockAdminAudio();
+    };
+    window.addEventListener('pointerdown', onFirstTap, { once: true, passive: true });
+    return () => window.removeEventListener('pointerdown', onFirstTap);
+  }, [isAuthenticated]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -123,12 +158,67 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ state, onRefreshState 
       const synced = await syncFromClientSheet();
       if (synced) {
         onRefreshState();
+        const todayKey = getLocalDateKey();
+        const ordersList = synced.orders || [];
+        const srvList = synced.serviceRequests || [];
+
+        // Ring pleasant Admin notification bell on genuine new orders, water calls, or waiter calls
+        if (knownBellOrderIdsRef.current === null || knownBellSrvIdsRef.current === null) {
+          knownBellOrderIdsRef.current = new Set(ordersList.map((o) => o.id));
+          knownBellSrvIdsRef.current = new Set(srvList.map((s) => s.id));
+        } else {
+          const newPendingOrder = ordersList.find(
+            (o) =>
+              o.status === 'pending' &&
+              o.dateKey === todayKey &&
+              !knownBellOrderIdsRef.current!.has(o.id)
+          );
+          const newServiceReq = srvList.find(
+            (s) =>
+              !s.acknowledged &&
+              getLocalDateKey(new Date(s.createdAt)) === todayKey &&
+              !knownBellSrvIdsRef.current!.has(s.id)
+          );
+
+          ordersList.forEach((o) => knownBellOrderIdsRef.current!.add(o.id));
+          srvList.forEach((s) => knownBellSrvIdsRef.current!.add(s.id));
+
+          if (newPendingOrder) {
+            if (bellEnabledRef.current) {
+              void ringAdminBell('order');
+            }
+            setAdminAlertToast({
+              id: newPendingOrder.id,
+              kind: 'order',
+              title: `New Order • Table ${String(newPendingOrder.tableNumber).padStart(2, '0')}`,
+              subtitle: `${newPendingOrder.customerName} (${newPendingOrder.items.length} item${
+                newPendingOrder.items.length === 1 ? '' : 's'
+              })`,
+            });
+          } else if (newServiceReq) {
+            const srvKind: AdminBellKind = newServiceReq.type === 'water' ? 'water' : 'waiter';
+            if (bellEnabledRef.current) {
+              void ringAdminBell(srvKind);
+            }
+            setAdminAlertToast({
+              id: newServiceReq.id,
+              kind: srvKind,
+              title: `Table ${String(newServiceReq.tableNumber).padStart(2, '0')} • ${
+                srvKind === 'water' ? 'Water Request' : 'Called Waiter'
+              }`,
+              subtitle:
+                srvKind === 'water'
+                  ? 'Guest requested drinking water'
+                  : 'Guest asked for a waiter at their table',
+            });
+          }
+        }
 
         // Auto-print Kitchen KOT & Service slips on the Cafe Laptop when remote customer orders arrive
         if (health.online) {
           const printedOrders = getPrintedSet('nirvana_printed_kot_ids');
           let ordersChanged = false;
-          for (const ord of synced.orders || []) {
+          for (const ord of ordersList) {
             if (ord.status === 'pending' && ord.source === 'qr' && !printedOrders.has(ord.id)) {
               printedOrders.add(ord.id);
               ordersChanged = true;
@@ -138,9 +228,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ state, onRefreshState 
           if (ordersChanged) savePrintedSet('nirvana_printed_kot_ids', printedOrders);
 
           const printedServices = getPrintedSet('nirvana_printed_srv_ids');
-          const todayKey = getLocalDateKey();
           let srvChanged = false;
-          for (const srv of synced.serviceRequests || []) {
+          for (const srv of srvList) {
             const isToday = getLocalDateKey(new Date(srv.createdAt)) === todayKey;
             if (isToday && !srv.acknowledged && !printedServices.has(srv.id)) {
               printedServices.add(srv.id);
@@ -157,6 +246,22 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ state, onRefreshState 
     const id = setInterval(poll, 6000);
     return () => clearInterval(id);
   }, [isAuthenticated, onRefreshState]);
+
+  useEffect(() => {
+    if (!adminAlertToast) return;
+    const t = window.setTimeout(() => setAdminAlertToast(null), 6500);
+    return () => window.clearTimeout(t);
+  }, [adminAlertToast]);
+
+  const handleToggleAdminBell = async () => {
+    const next = !bellEnabled;
+    setBellEnabled(next);
+    setAdminBellEnabled(next);
+    if (next) {
+      await unlockAdminAudio();
+      await ringAdminBell('water', true);
+    }
+  };
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
@@ -303,7 +408,25 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ state, onRefreshState 
             <NirvanaLogo size="sm" />
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-2.5">
+            <button
+              type="button"
+              onClick={handleToggleAdminBell}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border cursor-pointer transition-colors ${
+                bellEnabled
+                  ? 'bg-sky-50 border-sky-200 text-sky-900 hover:bg-sky-100'
+                  : 'bg-slate-100 border-slate-200 text-slate-500 hover:bg-slate-200'
+              }`}
+              title={bellEnabled ? 'Mute Admin Notification Bell' : 'Turn On Admin Notification Bell'}
+            >
+              {bellEnabled ? (
+                <Volume2 className="h-3.5 w-3.5 text-[#4A78D0] shrink-0" />
+              ) : (
+                <VolumeX className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+              )}
+              <span className="hidden md:inline">{bellEnabled ? 'Bell On' : 'Bell Off'}</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setShowPrinterPanel(true)}
@@ -315,7 +438,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ state, onRefreshState 
               title="Thermal Printer Status & Test Print"
             >
               <Printer className="h-3.5 w-3.5 shrink-0" />
-              <span>{bridgeOnline ? 'THERMAL Bridge Ready' : 'Start Print Bridge'}</span>
+              <span className="hidden sm:inline">{bridgeOnline ? 'THERMAL Bridge Ready' : 'Start Print Bridge'}</span>
             </button>
 
             <span
@@ -343,6 +466,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ state, onRefreshState 
               title="Refresh & Sync Orders"
             >
               <RefreshCw className={`h-4 w-4 ${syncingNow ? 'animate-spin' : ''}`} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowPrinterPanel(true)}
+              className="p-2 rounded-full bg-[#E9E8F8] hover:bg-[#8DB9F0]/35 text-[#1C1B29] cursor-pointer transition-colors"
+              title="Bell & Printer Settings"
+            >
+              <Settings className="h-4 w-4" />
             </button>
 
             <button
@@ -455,13 +587,52 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ state, onRefreshState 
         </main>
       </div>
 
-      {/* Safe Read-Only Thermal Printer Status & Test Modal (No Backend/License URLs Exposed) */}
+      {/* Live Floating Aesthetic Admin Bell Toast */}
+      {adminAlertToast && (
+        <div className="fixed bottom-5 right-5 z-50 max-w-sm w-[calc(100vw-2.5rem)] rounded-3xl bg-[#1C1B29] text-white border border-white/15 p-4 shadow-2xl flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div
+              className={`h-10 w-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                adminAlertToast.kind === 'water'
+                  ? 'bg-[#8DB9F0]/25 text-[#8DB9F0]'
+                  : adminAlertToast.kind === 'waiter'
+                    ? 'bg-[#F5B69E]/25 text-[#F5B69E]'
+                    : 'bg-emerald-500/25 text-emerald-300'
+              }`}
+            >
+              {adminAlertToast.kind === 'water' ? (
+                <Droplets className="h-5 w-5" />
+              ) : adminAlertToast.kind === 'waiter' ? (
+                <Bell className="h-5 w-5" />
+              ) : (
+                <UtensilsCrossed className="h-5 w-5" />
+              )}
+            </div>
+            <div className="min-w-0">
+              <p className="font-display font-extrabold text-sm text-white truncate">
+                {adminAlertToast.title}
+              </p>
+              <p className="text-xs text-slate-300 truncate">{adminAlertToast.subtitle}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAdminAlertToast(null)}
+            className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 cursor-pointer shrink-0"
+            aria-label="Dismiss alert"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Safe Read-Only Settings: Notification Bell On/Off + Thermal Printer Status */}
       {showPrinterPanel && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1B29]/50 backdrop-blur-sm p-4">
           <div className="w-full max-w-md rounded-[30px] bg-[#F6F5FC] border border-white p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-display font-extrabold text-lg text-[#1C1B29]">
-                Thermal Printer Diagnostics
+                Admin Sound &amp; Printer Settings
               </h3>
               <button
                 type="button"
@@ -473,6 +644,41 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ state, onRefreshState 
             </div>
 
             <div className="space-y-2.5 text-xs">
+              {/* Notification Bell Toggle Control */}
+              <div className="rounded-2xl bg-white border border-[#E9E8F8] p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="font-bold text-[#1C1B29]">Cafe Notification Bell</p>
+                    <p className="text-[#7B7894]">
+                      Pleasant chime when new order, water, or waiter alert arrives
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleToggleAdminBell}
+                    className={`px-3.5 py-1.5 rounded-full font-extrabold text-[11px] transition-colors cursor-pointer shrink-0 ${
+                      bellEnabled
+                        ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                        : 'bg-slate-200 text-slate-600'
+                    }`}
+                  >
+                    {bellEnabled ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await unlockAdminAudio();
+                    await ringAdminBell('order', true);
+                  }}
+                  className="w-full py-2 rounded-xl bg-[#E9E8F8] hover:bg-[#8DB9F0]/35 text-[#1C1B29] font-bold text-[11px] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <Volume2 className="h-3.5 w-3.5 text-[#4A78D0]" />
+                  <span>Test Pleasant Bell Sound</span>
+                </button>
+              </div>
+
               <div className="rounded-2xl bg-white border border-[#E9E8F8] p-3.5 flex items-center justify-between">
                 <div>
                   <p className="font-bold text-[#1C1B29]">Counter Receipt Printer (USB)</p>
