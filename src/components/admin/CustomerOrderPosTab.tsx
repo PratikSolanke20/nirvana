@@ -52,13 +52,11 @@ export const CustomerOrderPosTab: React.FC<CustomerOrderPosTabProps> = ({
 
   const visibleProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const available = state.products.filter(
-      (p) => p.available && p.categoryId !== 'pizza-upgrade'
-    );
+    const menuItems = state.products.filter((p) => p.categoryId !== 'pizza-upgrade');
     if (q) {
-      return available.filter((p) => p.name.toLowerCase().includes(q));
+      return menuItems.filter((p) => p.name.toLowerCase().includes(q));
     }
-    return available.filter((p) => p.categoryId === selectedCategoryId);
+    return menuItems.filter((p) => p.categoryId === selectedCategoryId);
   }, [state.products, selectedCategoryId, searchQuery]);
 
   const updateCart = (product: Product, delta: number) => {
@@ -169,11 +167,15 @@ export const CustomerOrderPosTab: React.FC<CustomerOrderPosTabProps> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[540px] overflow-y-auto pr-1">
           {visibleProducts.map((product) => {
+            const productCat = state.categories.find((c) => c.id === product.categoryId);
+            const isOutOfStock = !product.available || Boolean(productCat?.outOfStock);
             const qty = cart.find((c) => c.productId === product.id)?.quantity || 0;
             return (
               <div
                 key={`${product.categoryId}-${product.id}`}
-                className="glass-panel rounded-2xl p-3 flex items-center justify-between gap-2"
+                className={`glass-panel rounded-2xl p-3 flex items-center justify-between gap-2 ${
+                  isOutOfStock ? 'opacity-60' : ''
+                }`}
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
@@ -187,7 +189,11 @@ export const CustomerOrderPosTab: React.FC<CustomerOrderPosTabProps> = ({
                   </p>
                 </div>
 
-                {qty === 0 ? (
+                {isOutOfStock ? (
+                  <span className="px-2.5 py-1 rounded-full bg-rose-100 text-rose-700 text-[10px] font-extrabold shrink-0">
+                    Out of Stock
+                  </span>
+                ) : qty === 0 ? (
                   <button
                     type="button"
                     onClick={() => updateCart(product, 1)}

@@ -259,17 +259,15 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
 
   const visibleProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const availableOnly = state.products.filter(
-      (p) => p.available && p.categoryId !== 'pizza-upgrade'
-    );
+    const menuItems = state.products.filter((p) => p.categoryId !== 'pizza-upgrade');
     if (q) {
-      return availableOnly.filter((p) => {
+      return menuItems.filter((p) => {
         const catName =
           state.categories.find((c) => c.id === p.categoryId)?.name.toLowerCase() || '';
         return p.name.toLowerCase().includes(q) || catName.includes(q);
       });
     }
-    return availableOnly.filter((p) => p.categoryId === (activeCategory?.id || selectedCategoryId));
+    return menuItems.filter((p) => p.categoryId === (activeCategory?.id || selectedCategoryId));
   }, [searchQuery, selectedCategoryId, activeCategory, state.products, state.categories]);
 
   const handleConfirmOrder = async (details: {
@@ -482,6 +480,7 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
           <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar pb-2 pt-0.5">
             {state.categories.map((cat) => {
               const isSelected = cat.id === selectedCategoryId && !searchQuery;
+              const catOutOfStock = Boolean(cat.outOfStock);
               return (
                 <button
                   key={cat.id}
@@ -494,12 +493,12 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
                     isSelected
                       ? 'bg-[#313B66] text-white border-[#313B66] shadow-[0_10px_22px_-8px_rgba(49,59,102,0.5)]'
                       : 'bg-white/95 text-[#262E52] border-white hover:border-[#8DB9F0] shadow-xs'
-                  }`}
+                  } ${catOutOfStock ? 'opacity-65' : ''}`}
                 >
                   <span
                     className={`h-8 w-8 rounded-full flex items-center justify-center overflow-hidden p-0.5 shrink-0 ${
                       isSelected ? 'bg-white/15' : 'bg-[#F4F3FB]'
-                    }`}
+                    } ${catOutOfStock ? 'grayscale' : ''}`}
                   >
                     <img
                       src={cat.image}
@@ -508,6 +507,11 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
                     />
                   </span>
                   <span className="whitespace-nowrap">{cat.name}</span>
+                  {catOutOfStock && (
+                    <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-400/30">
+                      Out
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -517,7 +521,11 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
         {/* Sleek Reference-Style Category Banner */}
         {!searchQuery && activeCategory && (
           <section className="relative overflow-visible pt-3 pb-2">
-            <div className="relative rounded-[22px] bg-gradient-to-r from-[#313B66] via-[#4E7FD9] to-[#DF967E] px-5 sm:px-7 py-5 sm:py-6 flex items-center justify-between shadow-[0_16px_38px_-12px_rgba(49,59,102,0.35)]">
+            <div
+              className={`relative rounded-[22px] bg-gradient-to-r from-[#313B66] via-[#4E7FD9] to-[#DF967E] px-5 sm:px-7 py-5 sm:py-6 flex items-center justify-between shadow-[0_16px_38px_-12px_rgba(49,59,102,0.35)] ${
+                activeCategory.outOfStock ? 'opacity-85' : ''
+              }`}
+            >
               <div className="pr-28 sm:pr-40">
                 <p className="text-xs font-bold text-[#FCE2D5]">
                   {visibleProducts.length} dish{visibleProducts.length === 1 ? '' : 'es'}
@@ -525,13 +533,20 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
                 <h2 className="font-display font-extrabold text-xl sm:text-3xl text-white tracking-tight mt-0.5">
                   {activeCategory.name}
                 </h2>
+                {activeCategory.outOfStock && (
+                  <span className="mt-2 inline-flex items-center px-3 py-1 rounded-full bg-rose-600 text-white text-[11px] font-extrabold shadow-sm">
+                    Currently Out of Stock
+                  </span>
+                )}
               </div>
 
               <div className="pointer-events-none absolute right-3 sm:right-6 top-1/2 -translate-y-1/2">
                 <img
                   src={activeCategory.image}
                   alt={activeCategory.name}
-                  className="animate-float-slow h-28 sm:h-36 w-auto object-contain drop-shadow-[0_16px_22px_rgba(20,24,48,0.38)]"
+                  className={`animate-float-slow h-28 sm:h-36 w-auto object-contain drop-shadow-[0_16px_22px_rgba(20,24,48,0.38)] ${
+                    activeCategory.outOfStock ? 'grayscale opacity-75' : ''
+                  }`}
                 />
               </div>
             </div>
@@ -555,6 +570,8 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {visibleProducts.map((product) => {
+                const productCat = state.categories.find((c) => c.id === product.categoryId);
+                const isOutOfStock = !product.available || Boolean(productCat?.outOfStock);
                 const isPizza = PIZZA_CATEGORY_IDS.has(product.categoryId);
                 const qty = isPizza
                   ? getProductTotalQty(product.id)
@@ -568,9 +585,11 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
                   <div
                     key={`${product.categoryId}-${product.id}`}
                     className={`card-3d rounded-[20px] px-4 py-3.5 flex items-center justify-between gap-3 border transition-all ${
-                      qty > 0
-                        ? 'bg-white border-[#5D8FE0] shadow-[0_12px_28px_-10px_rgba(78,127,217,0.28)]'
-                        : 'bg-white/92 border-white shadow-[0_4px_16px_-6px_rgba(49,59,102,0.08)]'
+                      isOutOfStock
+                        ? 'bg-slate-100/80 border-slate-200 opacity-65'
+                        : qty > 0
+                          ? 'bg-white border-[#5D8FE0] shadow-[0_12px_28px_-10px_rgba(78,127,217,0.28)]'
+                          : 'bg-white/92 border-white shadow-[0_4px_16px_-6px_rgba(49,59,102,0.08)]'
                     }`}
                   >
                     <div className="min-w-0 flex-1">
@@ -639,7 +658,11 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
                     </div>
 
                     <div className="shrink-0">
-                      {qty === 0 ? (
+                      {isOutOfStock ? (
+                        <span className="inline-flex items-center px-3.5 py-2 rounded-full bg-rose-100 text-rose-700 border border-rose-200 font-extrabold text-[11px] tracking-wide select-none">
+                          Out of Stock
+                        </span>
+                      ) : qty === 0 ? (
                         <button
                           type="button"
                           onClick={() => handleAddClicked(product)}

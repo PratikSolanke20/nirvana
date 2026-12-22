@@ -216,6 +216,7 @@ function normalizeCategories(rawCategories: unknown[]): CategoryInfo[] {
         image: String(c.image || '/images/assets/pizza-board.webp'),
         accentColor,
         sortOrder: Number.isFinite(rawSort) ? rawSort : idx,
+        outOfStock: parseBool(c.outOfStock, false),
       };
     });
   list.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
@@ -883,6 +884,7 @@ export function upsertCategoryInStore(
       image: category.image || existing.image,
       accentColor: category.accentColor || existing.accentColor,
       sortOrder: existing.sortOrder,
+      outOfStock: category.outOfStock ?? existing.outOfStock ?? false,
     };
     updatedCategories = state.categories.map((c) => (c.id === existing.id ? savedCategory : c));
   } else {
@@ -900,6 +902,7 @@ export function upsertCategoryInStore(
       description: category.description.trim(),
       image: category.image || '/images/assets/pizza-board.webp',
       accentColor: category.accentColor || 'blue',
+      outOfStock: category.outOfStock ?? false,
     };
     const nextList = [...state.categories];
     if (category.insertAt === 'start') {
@@ -955,6 +958,29 @@ export function deleteCategoryFromStore(categoryId: string): NirvanaState {
   enqueueCatalogMutation('deleteCategory', { categoryId: cleanId });
   enqueueCatalogMutation('reorderCategories', { categories: nextCategories });
   enqueueCatalogMutation('reorderProducts', { products: nextProducts });
+  return nextState;
+}
+
+export function toggleSectionStockInStore(categoryId: string, outOfStock: boolean): NirvanaState {
+  const state = loadState();
+  const nextCategories = state.categories.map((c, idx) =>
+    c.id === categoryId ? { ...c, outOfStock, sortOrder: idx } : { ...c, sortOrder: idx }
+  );
+  const nextState = { ...state, categories: nextCategories };
+  saveState(nextState);
+  enqueueCatalogMutation('reorderCategories', { categories: nextCategories });
+  return nextState;
+}
+
+export function toggleProductStockInStore(productId: string, available: boolean): NirvanaState {
+  const state = loadState();
+  const target = state.products.find((p) => p.id === productId);
+  if (!target) return state;
+  const updated = { ...target, available };
+  const nextProducts = state.products.map((p) => (p.id === productId ? updated : p));
+  const nextState = { ...state, products: nextProducts };
+  saveState(nextState);
+  enqueueCatalogMutation('upsertProduct', updated);
   return nextState;
 }
 

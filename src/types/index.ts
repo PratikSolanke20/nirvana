@@ -8,6 +8,7 @@ export interface CategoryInfo {
   image: string;
   accentColor: 'blue' | 'peach' | 'lavender';
   sortOrder?: number;
+  outOfStock?: boolean;
 }
 
 export interface Product {

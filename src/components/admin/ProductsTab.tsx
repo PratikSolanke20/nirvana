@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Ban,
+  CheckCircle2,
   Edit3,
   FolderPlus,
   GripVertical,
@@ -18,6 +20,8 @@ import {
   NirvanaState,
   reorderCategoriesInStore,
   reorderProductsInCategory,
+  toggleProductStockInStore,
+  toggleSectionStockInStore,
   upsertCategoryInStore,
   upsertProductInStore,
 } from '../../services/dataStore';
@@ -39,6 +43,7 @@ interface SectionDraft {
   image: string;
   accentColor: 'blue' | 'peach' | 'lavender';
   insertAt?: string;
+  outOfStock?: boolean;
 }
 
 export const ProductsTab: React.FC<ProductsTabProps> = ({ state, onRefreshState }) => {
@@ -115,6 +120,7 @@ export const ProductsTab: React.FC<ProductsTabProps> = ({ state, onRefreshState 
       image: editingSection.image || '/images/assets/pizza-board.webp',
       accentColor: editingSection.accentColor || 'blue',
       insertAt: editingSection.insertAt,
+      outOfStock: Boolean(editingSection.outOfStock),
     });
     onRefreshState();
     setEditingSection(null);
@@ -245,12 +251,23 @@ export const ProductsTab: React.FC<ProductsTabProps> = ({ state, onRefreshState 
 
           if (searchQuery.trim() && items.length === 0) return null;
 
+          const isSectionOutOfStock = Boolean(category.outOfStock);
+
           return (
-            <div key={category.id} className="glass-panel rounded-3xl p-5 space-y-3">
+            <div
+              key={category.id}
+              className={`glass-panel rounded-3xl p-5 space-y-3 transition-all ${
+                isSectionOutOfStock ? 'border-rose-200 bg-rose-50/35' : ''
+              }`}
+            >
               {/* Section Header with Hover Thumbnail & Controls */}
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E9E8F8] pb-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-[#313B66] via-[#4E7FD9] to-[#DF967E] p-1 flex items-center justify-center shrink-0 shadow-sm overflow-hidden">
+                  <div
+                    className={`h-12 w-12 rounded-2xl bg-gradient-to-br from-[#313B66] via-[#4E7FD9] to-[#DF967E] p-1 flex items-center justify-center shrink-0 shadow-sm overflow-hidden ${
+                      isSectionOutOfStock ? 'opacity-60 grayscale' : ''
+                    }`}
+                  >
                     <img
                       src={category.image}
                       alt={category.name}
@@ -265,6 +282,12 @@ export const ProductsTab: React.FC<ProductsTabProps> = ({ state, onRefreshState 
                       <span className="px-2.5 py-0.5 rounded-full bg-[#E9E8F8] text-[11px] font-bold text-[#4D4B63]">
                         {items.length} items
                       </span>
+                      {isSectionOutOfStock && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-extrabold">
+                          <Ban className="h-3 w-3" />
+                          <span>Section Out of Stock</span>
+                        </span>
+                      )}
                     </div>
                     {category.badge && (
                       <p className="text-[11px] text-[#7B7894] font-medium truncate">
@@ -277,6 +300,35 @@ export const ProductsTab: React.FC<ProductsTabProps> = ({ state, onRefreshState 
                 <div className="flex items-center gap-1.5 flex-wrap">
                   {!category.isVirtualUpgrade && (
                     <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          toggleSectionStockInStore(category.id, !isSectionOutOfStock);
+                          onRefreshState();
+                        }}
+                        className={`px-3 py-1.5 rounded-full text-[11px] font-extrabold inline-flex items-center gap-1.5 border cursor-pointer transition-colors ${
+                          isSectionOutOfStock
+                            ? 'bg-rose-600 text-white border-rose-600 hover:bg-rose-700'
+                            : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                        }`}
+                        title={
+                          isSectionOutOfStock
+                            ? 'Click to mark entire section back In Stock'
+                            : 'Click to mark entire section Out of Stock'
+                        }
+                      >
+                        {isSectionOutOfStock ? (
+                          <>
+                            <Ban className="h-3.5 w-3.5" />
+                            <span>Out of Stock</span>
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <span>In Stock</span>
+                          </>
+                        )}
+                      </button>
                       <button
                         type="button"
                         onClick={() => handleMoveSectionStep(catIdx, -1)}
@@ -305,6 +357,7 @@ export const ProductsTab: React.FC<ProductsTabProps> = ({ state, onRefreshState 
                             description: category.description || '',
                             image: category.image,
                             accentColor: category.accentColor || 'blue',
+                            outOfStock: Boolean(category.outOfStock),
                           })
                         }
                         className="px-3 py-1.5 rounded-full bg-[#E9E8F8] hover:bg-[#8DB9F0]/35 text-[11px] font-bold text-[#1C1B29] inline-flex items-center gap-1.5 cursor-pointer"
@@ -415,14 +468,35 @@ export const ProductsTab: React.FC<ProductsTabProps> = ({ state, onRefreshState 
                             </p>
                             <p className="font-mono-num text-xs font-bold text-[#4D4B63]">
                               {formatCurrency(product.price)}{' '}
-                              {!product.available && (
-                                <span className="text-rose-600 font-sans ml-1">(Unavailable)</span>
+                              {(!product.available || isSectionOutOfStock) && (
+                                <span className="text-rose-600 font-sans font-extrabold ml-1">
+                                  (Out of Stock)
+                                </span>
                               )}
                             </p>
                           </div>
                         </div>
 
                         <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              toggleProductStockInStore(product.id, !product.available);
+                              onRefreshState();
+                            }}
+                            className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold border cursor-pointer transition-colors ${
+                              !product.available || isSectionOutOfStock
+                                ? 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
+                                : 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100'
+                            }`}
+                            title={
+                              product.available
+                                ? 'Mark this dish Out of Stock'
+                                : 'Mark this dish back In Stock'
+                            }
+                          >
+                            {!product.available || isSectionOutOfStock ? 'Out of Stock' : 'In Stock'}
+                          </button>
                           {!searchQuery.trim() && (
                             <>
                               <button
@@ -587,17 +661,37 @@ export const ProductsTab: React.FC<ProductsTabProps> = ({ state, onRefreshState 
               />
             </div>
 
-            <label className="flex items-center gap-2 text-xs font-bold text-[#1C1B29] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={editingProduct.available ?? true}
-                onChange={(e) =>
-                  setEditingProduct({ ...editingProduct, available: e.target.checked })
-                }
-                className="rounded"
-              />
-              <span>Available on Customer Menu</span>
-            </label>
+            <div>
+              <label className="text-[11px] font-bold uppercase text-[#7B7894] block mb-1.5">
+                Stock Availability
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingProduct({ ...editingProduct, available: true })}
+                  className={`py-2.5 px-3 rounded-2xl border text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                    editingProduct.available ?? true
+                      ? 'bg-emerald-100 border-emerald-300 text-emerald-900 shadow-xs'
+                      : 'bg-white border-[#E9E8F8] text-[#7B7894]'
+                  }`}
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  <span>In Stock</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingProduct({ ...editingProduct, available: false })}
+                  className={`py-2.5 px-3 rounded-2xl border text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                    !(editingProduct.available ?? true)
+                      ? 'bg-rose-600 border-rose-600 text-white shadow-xs'
+                      : 'bg-white border-[#E9E8F8] text-[#7B7894]'
+                  }`}
+                >
+                  <Ban className="h-3.5 w-3.5" />
+                  <span>Out of Stock</span>
+                </button>
+              </div>
+            </div>
 
             <button
               type="submit"
@@ -724,6 +818,39 @@ export const ProductsTab: React.FC<ProductsTabProps> = ({ state, onRefreshState 
                 }
                 className="w-full px-3.5 py-2.5 rounded-2xl bg-white border border-[#E9E8F8] text-xs font-medium"
               />
+            </div>
+
+            {/* Entire Section Stock Status */}
+            <div className="rounded-2xl bg-white border border-[#E9E8F8] p-3.5 space-y-2">
+              <label className="text-[11px] font-bold uppercase text-[#7B7894] block">
+                Entire Section Stock Status
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingSection({ ...editingSection, outOfStock: false })}
+                  className={`py-2.5 px-3 rounded-xl border text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                    !editingSection.outOfStock
+                      ? 'bg-emerald-100 border-emerald-300 text-emerald-900'
+                      : 'bg-[#F6F5FC] border-[#E9E8F8] text-[#7B7894]'
+                  }`}
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  <span>Section In Stock</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingSection({ ...editingSection, outOfStock: true })}
+                  className={`py-2.5 px-3 rounded-xl border text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                    editingSection.outOfStock
+                      ? 'bg-rose-600 border-rose-600 text-white'
+                      : 'bg-[#F6F5FC] border-[#E9E8F8] text-[#7B7894]'
+                  }`}
+                >
+                  <Ban className="h-3.5 w-3.5" />
+                  <span>Out of Stock</span>
+                </button>
+              </div>
             </div>
 
             {!editingSection.id && (

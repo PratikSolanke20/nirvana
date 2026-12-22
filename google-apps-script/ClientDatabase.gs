@@ -20,7 +20,7 @@ var SHEET_SCHEMAS = [
   },
   {
     name: 'Categories',
-    headers: ['id', 'name', 'badge', 'description', 'image', 'accentColor', 'sortOrder'],
+    headers: ['id', 'name', 'badge', 'description', 'image', 'accentColor', 'sortOrder', 'outOfStock'],
   },
   {
     name: 'Products',
