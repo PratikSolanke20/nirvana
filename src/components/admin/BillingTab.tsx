@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { Calendar, CheckCircle2, Gift, Printer, Trash2, X } from 'lucide-react';
+import { Calendar, CheckCircle2, Gift, Minus, Printer, Trash2, X } from 'lucide-react';
 import {
   completeOrdersBilling,
   deleteOrderFromStore,
   NirvanaState,
+  updateOrRemoveOrderItemInStore,
 } from '../../services/dataStore';
 import { printThermalCustomerBill, ReceiptPayload } from '../../services/printService';
 import { OrderRecord, PaymentMethod } from '../../types';
@@ -24,6 +25,11 @@ export const BillingTab: React.FC<BillingTabProps> = ({
   const [selectedDate, setSelectedDate] = useState(getLocalDateKey());
   const [activeOrdersForPayment, setActiveOrdersForPayment] = useState<OrderRecord[] | null>(null);
   const [confirmDeleteOrder, setConfirmDeleteOrder] = useState<OrderRecord | null>(null);
+  const [confirmItemAction, setConfirmItemAction] = useState<{
+    order: OrderRecord;
+    itemIndex: number;
+    mode: 'decrement' | 'remove';
+  } | null>(null);
   const [toastInfo, setToastInfo] = useState<{
     message: string;
     ok: boolean;
@@ -192,16 +198,57 @@ export const BillingTab: React.FC<BillingTabProps> = ({
                         </div>
                       </div>
 
-                      <div className="space-y-0.5">
+                      <div className="space-y-1.5 pt-1">
                         {memberOrder.items.map((it, i) => (
-                          <div key={i} className="flex justify-between text-xs text-[#4D4B63]">
-                            <span className="truncate pr-2">
-                              {it.quantity}× {it.name}
-                              {it.selectedVariant ? ` (${it.selectedVariant})` : ''}
+                          <div
+                            key={i}
+                            className="flex items-center justify-between gap-2 rounded-xl bg-[#F6F5FC]/90 border border-[#E9E8F8] px-2.5 py-1.5 text-xs text-[#1C1B29]"
+                          >
+                            <span className="truncate font-medium">
+                              <strong className="font-mono-num text-[#4E7FD9] mr-1">
+                                {it.quantity}×
+                              </strong>
+                              {it.name}
+                              {it.selectedVariant ? (
+                                <span className="text-[#7B7894]"> ({it.selectedVariant})</span>
+                              ) : null}
                             </span>
-                            <span className="font-mono-num font-semibold shrink-0">
-                              {formatCurrency(it.price * it.quantity)}
-                            </span>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span className="font-mono-num font-bold text-[#1C1B29] mr-1">
+                                {formatCurrency(it.price * it.quantity)}
+                              </span>
+                              {it.quantity > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setConfirmItemAction({
+                                      order: memberOrder,
+                                      itemIndex: i,
+                                      mode: 'decrement',
+                                    })
+                                  }
+                                  className="h-6 w-6 rounded-full bg-white border border-[#E9E8F8] hover:bg-[#E9E8F8] text-[#4D4B63] flex items-center justify-center cursor-pointer transition-colors"
+                                  title={`Reduce quantity of ${it.name} by 1`}
+                                >
+                                  <Minus className="h-3 w-3" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setConfirmItemAction({
+                                    order: memberOrder,
+                                    itemIndex: i,
+                                    mode: 'remove',
+                                  })
+                                }
+                                className="h-6 w-6 rounded-full bg-rose-50 hover:bg-rose-100 border border-rose-200/80 text-rose-600 flex items-center justify-center cursor-pointer transition-colors"
+                                title={`Remove ${it.name} from order`}
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                            </div>
                           </div>
                         ))}
                         {memberOrder.takeawayCharge > 0 && (
@@ -326,6 +373,84 @@ export const BillingTab: React.FC<BillingTabProps> = ({
           </div>
         </div>
       )}
+
+      {/* Confirm Remove / Decrement Individual Product Modal */}
+      {confirmItemAction && (() => {
+        const targetItem = confirmItemAction.order.items[confirmItemAction.itemIndex];
+        if (!targetItem) return null;
+        const willDeleteWholeOrder =
+          confirmItemAction.order.items.length === 1 &&
+          (confirmItemAction.mode === 'remove' || targetItem.quantity <= 1);
+        const deduction =
+          confirmItemAction.mode === 'decrement'
+            ? targetItem.price
+            : targetItem.price * targetItem.quantity;
+        const projectedTotal = Math.max(0, confirmItemAction.order.grandTotal - deduction);
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1B29]/55 backdrop-blur-sm p-4">
+            <div className="w-full max-w-sm rounded-[28px] bg-[#F6F5FC] border border-white p-6 shadow-2xl space-y-4">
+              <div className="flex items-center gap-3">
+                <div className="h-11 w-11 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                  <Trash2 className="h-5 w-5" />
+                </div>
+                <div>
+                  <h4 className="font-display font-extrabold text-base text-[#1C1B29]">
+                    {confirmItemAction.mode === 'decrement'
+                      ? `Reduce "${targetItem.name}" by 1?`
+                      : `Remove "${targetItem.name}"?`}
+                  </h4>
+                  <p className="text-xs text-[#7B7894]">
+                    {confirmItemAction.order.customerName} • Table{' '}
+                    {String(confirmItemAction.order.tableNumber).padStart(2, '0')}
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-2xl bg-white border border-[#E9E8F8] p-3.5 text-xs space-y-1">
+                <p className="text-[#4D4B63]">
+                  Item:{' '}
+                  <strong className="text-[#1C1B29]">
+                    {confirmItemAction.mode === 'decrement' ? '1' : targetItem.quantity}×{' '}
+                    {targetItem.name}
+                  </strong>{' '}
+                  ({formatCurrency(deduction)})
+                </p>
+                <p className="text-[#4D4B63]">
+                  {willDeleteWholeOrder
+                    ? 'This is the last dish in this order, so removing it will clear the order and free the table if empty.'
+                    : `Updated Order Bill: ${formatCurrency(projectedTotal)}`}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setConfirmItemAction(null)}
+                  className="py-2.5 px-4 rounded-full bg-white border border-[#E9E8F8] text-xs font-bold text-[#4D4B63] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateOrRemoveOrderItemInStore(
+                      confirmItemAction.order.id,
+                      confirmItemAction.itemIndex,
+                      confirmItemAction.mode
+                    );
+                    setConfirmItemAction(null);
+                    onRefreshState();
+                  }}
+                  className="py-2.5 px-4 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-md cursor-pointer"
+                >
+                  Confirm
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Confirm Delete Order Modal */}
       {confirmDeleteOrder && (

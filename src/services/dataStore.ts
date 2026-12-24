@@ -943,6 +943,52 @@ export function deleteOrderFromStore(orderId: string): NirvanaState {
   return nextState;
 }
 
+/**
+ * Removes or decrements an individual product from a customer's order and updates totals/sheet cleanly.
+ * If removing the last product, removes the empty order & releases the table if no other active orders remain.
+ */
+export function updateOrRemoveOrderItemInStore(
+  orderId: string,
+  itemIndex: number,
+  mode: 'decrement' | 'remove' = 'remove'
+): NirvanaState {
+  const state = loadState();
+  const target = state.orders.find((o) => o.id === orderId);
+  if (!target || itemIndex < 0 || itemIndex >= target.items.length) return state;
+
+  const item = target.items[itemIndex];
+  const nextItems =
+    mode === 'decrement' && item.quantity > 1
+      ? target.items.map((it, idx) =>
+          idx === itemIndex ? { ...it, quantity: it.quantity - 1 } : it
+        )
+      : target.items.filter((_, idx) => idx !== itemIndex);
+
+  if (nextItems.length === 0) {
+    return deleteOrderFromStore(orderId);
+  }
+
+  const nextSubTotal = nextItems.reduce((sum, it) => sum + it.price * it.quantity, 0);
+  const nextGrandTotal = Math.max(
+    0,
+    nextSubTotal + target.takeawayCharge - (target.loyaltyDiscount || 0)
+  );
+  const updatedOrder: OrderRecord = {
+    ...target,
+    items: nextItems,
+    subTotal: nextSubTotal,
+    grandTotal: nextGrandTotal,
+  };
+
+  const nextState: NirvanaState = {
+    ...state,
+    orders: state.orders.map((o) => (o.id === orderId ? updatedOrder : o)),
+  };
+  saveState(nextState);
+  enqueueOrderMutation('updateOrder', { order: updatedOrder });
+  return nextState;
+}
+
 export function addExpenseToStore(title: string, amount: number, note?: string, dateKey?: string): NirvanaState {
   const state = loadState();
   const expense: ExpenseRecord = {

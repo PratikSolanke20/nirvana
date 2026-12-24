@@ -289,6 +289,9 @@ function doPost(e) {
       upsertRowById(ss.getSheetByName('Loyalty'), 'phone', payload.loyalty);
     }
     SpreadsheetApp.flush();
+  } else if (action === 'updateOrder') {
+    upsertRowById(ss.getSheetByName('Orders'), 'id', payload.order);
+    SpreadsheetApp.flush();
   } else if (action === 'deleteOrder') {
     deleteRowById(ss.getSheetByName('Orders'), 'id', payload.orderId);
     if (Array.isArray(payload.tables)) {
