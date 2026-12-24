@@ -1,6 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { Calendar, CheckCircle2, Printer, X } from 'lucide-react';
-import { completeOrdersBilling, NirvanaState } from '../../services/dataStore';
+import { Calendar, CheckCircle2, Gift, Printer, Trash2, X } from 'lucide-react';
+import {
+  completeOrdersBilling,
+  deleteOrderFromStore,
+  NirvanaState,
+} from '../../services/dataStore';
 import { printThermalCustomerBill, ReceiptPayload } from '../../services/printService';
 import { OrderRecord, PaymentMethod } from '../../types';
 import { formatCurrency, formatTime12h, getLocalDateKey } from '../../utils/format';
@@ -19,6 +23,7 @@ export const BillingTab: React.FC<BillingTabProps> = ({
 }) => {
   const [selectedDate, setSelectedDate] = useState(getLocalDateKey());
   const [activeOrdersForPayment, setActiveOrdersForPayment] = useState<OrderRecord[] | null>(null);
+  const [confirmDeleteOrder, setConfirmDeleteOrder] = useState<OrderRecord | null>(null);
   const [toastInfo, setToastInfo] = useState<{
     message: string;
     ok: boolean;
@@ -30,11 +35,14 @@ export const BillingTab: React.FC<BillingTabProps> = ({
     [state.orders, selectedDate]
   );
 
-  // Group multiple friends' orders at the same table (sharing tableSessionId) into one combined billing card
+  // Never combine completed (paid) orders from previous guests with new pending guests at the same table
   const groupedBillingSessions = useMemo(() => {
     const map = new Map<string, OrderRecord[]>();
     dayOrders.forEach((order) => {
-      const key = order.tableSessionId || order.id;
+      const key =
+        order.status === 'completed'
+          ? `paid-${order.completedAt || order.tableSessionId || order.id}`
+          : `active-${order.tableSessionId || order.id}`;
       const list = map.get(key) || [];
       list.push(order);
       map.set(key, list);
@@ -121,10 +129,11 @@ export const BillingTab: React.FC<BillingTabProps> = ({
             const totalGrandBill = group.reduce((s, o) => s + o.grandTotal, 0);
             const allCompleted = group.every((o) => o.status === 'completed');
             const paymentMethod = group.find((o) => o.paymentMethod)?.paymentMethod;
+            const sessionKey = `${allCompleted ? 'paid' : 'active'}-${primary.tableSessionId || primary.id}`;
 
             return (
               <div
-                key={primary.tableSessionId || primary.id}
+                key={sessionKey}
                 className="glass-panel rounded-3xl p-4 grid grid-cols-1 lg:grid-cols-12 items-center gap-4"
               >
                 {/* Sr No + Table */}
@@ -168,9 +177,19 @@ export const BillingTab: React.FC<BillingTabProps> = ({
                             ({memberOrder.customerPhone})
                           </span>
                         </div>
-                        <span className="text-[10px] text-[#7B7894]">
-                          {formatTime12h(memberOrder.createdAt)}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] text-[#7B7894]">
+                            {formatTime12h(memberOrder.createdAt)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteOrder(memberOrder)}
+                            className="p-1.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 cursor-pointer transition-colors"
+                            title="Delete mistakenly placed order"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
 
                       <div className="space-y-0.5">
@@ -194,8 +213,9 @@ export const BillingTab: React.FC<BillingTabProps> = ({
                           </div>
                         )}
                         {memberOrder.isFreeLoyaltyOrder && (
-                          <p className="text-[10px] font-bold text-emerald-600">
-                            10th Loyalty Order FREE Reward Applied
+                          <p className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">
+                            <Gift className="h-3 w-3" />
+                            <span>10th Order Gift: Free Thick Cold Coffee (₹49)</span>
                           </p>
                         )}
                       </div>
@@ -303,6 +323,52 @@ export const BillingTab: React.FC<BillingTabProps> = ({
             <p className="text-[11px] text-center text-[#7B7894]">
               Selecting a payment mode immediately prints the receipt to USB THERMAL printer and frees the table.
             </p>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Delete Order Modal */}
+      {confirmDeleteOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1B29]/55 backdrop-blur-sm p-4">
+          <div className="w-full max-w-sm rounded-[28px] bg-[#F6F5FC] border border-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="h-11 w-11 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                <Trash2 className="h-5 w-5" />
+              </div>
+              <div>
+                <h4 className="font-display font-extrabold text-base text-[#1C1B29]">
+                  Delete Order for {confirmDeleteOrder.customerName}?
+                </h4>
+                <p className="text-xs text-[#7B7894]">
+                  Table {String(confirmDeleteOrder.tableNumber).padStart(2, '0')} •{' '}
+                  {formatCurrency(confirmDeleteOrder.grandTotal)} •{' '}
+                  {confirmDeleteOrder.items.map((it) => `${it.quantity}× ${it.name}`).join(', ')}
+                </p>
+              </div>
+            </div>
+            <p className="text-xs text-[#4D4B63]">
+              Deleting removes this mistaken order from Billing, Admin Dashboard, and frees the table if no other active orders remain.
+            </p>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteOrder(null)}
+                className="py-2.5 px-4 rounded-full bg-white border border-[#E9E8F8] text-xs font-bold text-[#4D4B63] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteOrderFromStore(confirmDeleteOrder.id);
+                  setConfirmDeleteOrder(null);
+                  onRefreshState();
+                }}
+                className="py-2.5 px-4 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-md cursor-pointer"
+              >
+                Yes, Delete Order
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -95,7 +95,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const subTotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const takeawayCharge = diningType === 'takeaway' ? CAFE_CONFIG.takeawayFee : 0;
   const rawTotal = subTotal + takeawayCharge;
-  const finalTotal = isFreeOrder ? 0 : rawTotal;
+  const finalTotal = rawTotal;
 
   const applySavedGuest = (guest: SavedGuestProfile) => {
     setCustomerName(guest.name);
@@ -411,9 +411,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   </div>
                 )}
                 {isFreeOrder && (
-                  <div className="flex justify-between text-emerald-600 font-semibold">
-                    <span>10th Loyalty Order Reward</span>
-                    <span className="font-mono-num">-{formatCurrency(rawTotal)}</span>
+                  <div className="flex items-center justify-between text-amber-700 font-bold bg-amber-50 rounded-xl px-2.5 py-1.5 border border-amber-200">
+                    <span>🎁 10th Order Loyalty Gift</span>
+                    <span>Mystery Gift Inside!</span>
                   </div>
                 )}
                 <div className="pt-2 border-t border-[#E9E8F8] flex justify-between font-display font-bold text-base text-[#1C1B29]">

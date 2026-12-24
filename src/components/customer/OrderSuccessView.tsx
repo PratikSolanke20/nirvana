@@ -5,15 +5,19 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Coffee,
   Copy,
   Droplets,
   ExternalLink,
+  Gift,
   Instagram,
   MapPin,
   Plus,
   RefreshCw,
+  Sparkles,
   Star,
   Wifi,
+  X,
 } from 'lucide-react';
 import { CAFE_CONFIG } from '../../config/cafeConfig';
 import { REVIEW_TEMPLATES } from '../../data/initialMenu';
@@ -48,6 +52,9 @@ export const OrderSuccessView: React.FC<OrderSuccessViewProps> = ({
   const [serviceToast, setServiceToast] = useState<string | null>(null);
   const [waterCooldown, setWaterCooldown] = useState(false);
   const [waiterCooldown, setWaiterCooldown] = useState(false);
+  const [showSurpriseGiftModal, setShowSurpriseGiftModal] = useState<boolean>(
+    Boolean(order.isFreeLoyaltyOrder)
+  );
 
   const USED_REVIEWS_KEY = 'nirvana_used_review_templates_v1';
   const [usedReviewIds, setUsedReviewIds] = useState<string[]>(() => {
@@ -187,6 +194,63 @@ export const OrderSuccessView: React.FC<OrderSuccessViewProps> = ({
 
   return (
     <div className="max-w-2xl mx-auto px-4 pb-10 space-y-5">
+      {/* 10th-Order Loyalty Surprise Gift Celebration Popup */}
+      {order.isFreeLoyaltyOrder && showSurpriseGiftModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1B29]/55 backdrop-blur-md p-4">
+          <div className="w-full max-w-md rounded-[32px] bg-gradient-to-br from-[#F5F4FC] via-white to-[#FDF0EB] border-2 border-white p-6 sm:p-7 text-center shadow-2xl relative space-y-4">
+            <button
+              type="button"
+              onClick={() => setShowSurpriseGiftModal(false)}
+              className="absolute right-4 top-4 p-2 rounded-full bg-[#E9E8F8] text-[#4D4B63] hover:text-[#1C1B29] cursor-pointer"
+              aria-label="Close Surprise Gift Popup"
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            <div className="mx-auto h-16 w-16 rounded-3xl bg-gradient-to-br from-[#8DB9F0] to-[#F5B69E] text-[#1C1B29] flex items-center justify-center shadow-lg border-2 border-white">
+              <Gift className="h-8 w-8" />
+            </div>
+
+            <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold">
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>10th Order Milestone Unlocked!</span>
+            </div>
+
+            <h3 className="font-display font-extrabold text-2xl text-[#1C1B29] leading-snug">
+              Congratulations, {order.customerName}!
+            </h3>
+
+            <p className="text-sm text-[#4D4B63] leading-relaxed">
+              You have successfully placed <strong className="text-[#1C1B29]">10 recurring orders</strong> from Cafe Nirvana! Enjoy a complimentary:
+            </p>
+
+            <div className="rounded-2xl bg-gradient-to-r from-[#313B66] via-[#4E7FD9] to-[#DF967E] p-4 text-white shadow-md flex items-center justify-center gap-3">
+              <Coffee className="h-7 w-7 text-[#FCE2D5] shrink-0" />
+              <div className="text-left">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#FCE2D5]">
+                  Free Loyalty Gift Added to Your Order
+                </p>
+                <p className="font-display font-extrabold text-lg">
+                  Thick Cold Coffee — ₹49 FREE!
+                </p>
+              </div>
+            </div>
+
+            <p className="text-[11px] text-[#7B7894]">
+              Your Loyalty Card restarts cleanly from Stamp #1 on your next visit!
+            </p>
+
+            <button
+              type="button"
+              onClick={() => setShowSurpriseGiftModal(false)}
+              className="w-full py-3.5 rounded-full bg-[#1C1B29] hover:bg-[#34324A] text-white font-bold text-sm shadow-lg cursor-pointer transition-colors"
+            >
+              Awesome, Thank You!
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Order Accepted Banner & 15-Min Countdown Timer */}
       <div className="glass-panel rounded-[32px] p-6 text-center relative overflow-hidden">
         <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold mb-3">
@@ -264,7 +328,11 @@ export const OrderSuccessView: React.FC<OrderSuccessViewProps> = ({
           </p>
           <p className="text-xs font-mono-num font-bold text-[#4D4B63] mt-1">
             Total Bill: {formatCurrency(order.grandTotal)}{' '}
-            {order.isFreeLoyaltyOrder && '(10th Loyalty Order FREE!)'}
+            {order.isFreeLoyaltyOrder && (
+              <span className="text-emerald-600 font-sans ml-1">
+                (Includes FREE Thick Cold Coffee ₹49 Gift!)
+              </span>
+            )}
           </p>
         </div>
         <button

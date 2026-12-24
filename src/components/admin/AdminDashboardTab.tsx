@@ -4,14 +4,20 @@ import {
   CheckCircle2,
   Clock,
   Droplets,
+  Gift,
   IndianRupee,
+  Trash2,
   TrendingDown,
   TrendingUp,
   Users,
 } from 'lucide-react';
 import { CAFE_CONFIG } from '../../config/cafeConfig';
-import { acknowledgeServiceRequest, NirvanaState } from '../../services/dataStore';
-import { PaymentMethod } from '../../types';
+import {
+  acknowledgeServiceRequest,
+  deleteOrderFromStore,
+  NirvanaState,
+} from '../../services/dataStore';
+import { OrderRecord, PaymentMethod } from '../../types';
 import { formatCurrency, formatTime12h, getLocalDateKey } from '../../utils/format';
 import {
   createDefaultPeriodFilter,
@@ -44,6 +50,7 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
     createDefaultPeriodFilter()
   );
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [confirmDeleteOrder, setConfirmDeleteOrder] = useState<OrderRecord | null>(null);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -57,11 +64,14 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
     [state.orders, periodFilter]
   );
 
-  // Group multi-student / same-table orders sharing a tableSessionId into one horizontal row
+  // Never combine completed (paid) customer bills with new pending customers on the same table
   const groupedCustomerSessions = useMemo(() => {
     const map = new Map<string, typeof filteredOrders>();
     filteredOrders.forEach((order) => {
-      const key = order.tableSessionId || order.id;
+      const key =
+        order.status === 'completed'
+          ? `paid-${order.completedAt || order.tableSessionId || order.id}`
+          : `active-${order.tableSessionId || order.id}`;
       const list = map.get(key) || [];
       list.push(order);
       map.set(key, list);
@@ -398,9 +408,11 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
               const timerUrgent = remainingSec > 0 && remainingSec <= 180;
               const timerDue = remainingSec === 0;
 
+              const sessionKey = `${allCompleted ? 'paid' : 'active'}-${primary.tableSessionId || primary.id}`;
+
               return (
                 <div
-                  key={primary.tableSessionId || primary.id}
+                  key={sessionKey}
                   className="rounded-2xl bg-white/88 border border-white px-4 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-xs"
                 >
                   <div className="flex items-start gap-3 min-w-0 flex-1">
@@ -427,19 +439,36 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
                             mIdx > 0 ? 'pt-2 border-t border-dashed border-[#E2E4F5]' : ''
                           }`}
                         >
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#F4F3FB] text-[#4E7FD9]">
-                              Order {mIdx + 1}
-                            </span>
-                            <span className="font-display font-bold text-sm text-[#1C1B29]">
-                              {memberOrder.customerName}
-                            </span>
-                            <span className="text-xs font-mono-num text-[#7B7894]">
-                              {memberOrder.customerPhone}
-                            </span>
-                            <span className="text-[11px] text-[#7B7894]">
-                              • {formatTime12h(memberOrder.createdAt)}
-                            </span>
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#F4F3FB] text-[#4E7FD9]">
+                                Order {mIdx + 1}
+                              </span>
+                              <span className="font-display font-bold text-sm text-[#1C1B29]">
+                                {memberOrder.customerName}
+                              </span>
+                              <span className="text-xs font-mono-num text-[#7B7894]">
+                                {memberOrder.customerPhone}
+                              </span>
+                              <span className="text-[11px] text-[#7B7894]">
+                                • {formatTime12h(memberOrder.createdAt)}
+                              </span>
+                              {memberOrder.isFreeLoyaltyOrder && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">
+                                  <Gift className="h-3 w-3" />
+                                  <span>10th Order Gift: Free Thick Cold Coffee (₹49)</span>
+                                </span>
+                              )}
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteOrder(memberOrder)}
+                              className="p-1.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 cursor-pointer transition-colors"
+                              title="Delete mistakenly placed order"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
                           </div>
                           <p className="text-xs text-[#4D4B63] mt-0.5">
                             {memberOrder.items
@@ -521,6 +550,52 @@ export const AdminDashboardTab: React.FC<AdminDashboardTabProps> = ({
           </div>
         )}
       </div>
+
+      {/* Confirm Delete Mistaken Order Modal */}
+      {confirmDeleteOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1B29]/55 backdrop-blur-sm p-4">
+          <div className="w-full max-w-sm rounded-[28px] bg-[#F6F5FC] border border-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="h-11 w-11 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                <Trash2 className="h-5 w-5" />
+              </div>
+              <div>
+                <h4 className="font-display font-extrabold text-base text-[#1C1B29]">
+                  Delete Order for {confirmDeleteOrder.customerName}?
+                </h4>
+                <p className="text-xs text-[#7B7894]">
+                  Table {String(confirmDeleteOrder.tableNumber).padStart(2, '0')} •{' '}
+                  {formatCurrency(confirmDeleteOrder.grandTotal)} •{' '}
+                  {confirmDeleteOrder.items.map((it) => `${it.quantity}× ${it.name}`).join(', ')}
+                </p>
+              </div>
+            </div>
+            <p className="text-xs text-[#4D4B63]">
+              Deleting removes this mistaken order from Today&apos;s Customers &amp; Billing, updates totals, and turns the table Green if no active orders remain.
+            </p>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteOrder(null)}
+                className="py-2.5 px-4 rounded-full bg-white border border-[#E9E8F8] text-xs font-bold text-[#4D4B63] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteOrderFromStore(confirmDeleteOrder.id);
+                  setConfirmDeleteOrder(null);
+                  onRefreshState();
+                }}
+                className="py-2.5 px-4 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-md cursor-pointer"
+              >
+                Yes, Delete Order
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

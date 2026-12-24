@@ -20,6 +20,7 @@ import {
   logServiceRequestInStore,
   NirvanaState,
   placeOrderInStore,
+  syncFromClientSheet,
 } from '../../services/dataStore';
 import { printKitchenKOT, printKitchenServiceSlip } from '../../services/printService';
 import { CartItem, DiningType, LoyaltyProfile, OrderRecord, Product } from '../../types';
@@ -275,6 +276,9 @@ export const CustomerView: React.FC<CustomerViewProps> = ({
     customerPhone: string;
     diningType: DiningType;
   }) => {
+    // Pull freshest order/billing status before assigning tableSessionId so newly vacated tables never merge with previous guests
+    await syncFromClientSheet().catch(() => null);
+
     const { order, loyaltyAfter } = placeOrderInStore({
       tableNumber: activeTable.tableNumber,
       customerName: details.customerName,

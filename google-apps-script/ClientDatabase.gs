@@ -288,6 +288,19 @@ function doPost(e) {
     if (payload.loyalty) {
       upsertRowById(ss.getSheetByName('Loyalty'), 'phone', payload.loyalty);
     }
+    SpreadsheetApp.flush();
+  } else if (action === 'deleteOrder') {
+    deleteRowById(ss.getSheetByName('Orders'), 'id', payload.orderId);
+    if (Array.isArray(payload.tables)) {
+      var delTSheet = ss.getSheetByName('Tables');
+      payload.tables.forEach(function (t) {
+        upsertRowById(delTSheet, 'id', t);
+      });
+    }
+    if (payload.loyalty) {
+      upsertRowById(ss.getSheetByName('Loyalty'), 'phone', payload.loyalty);
+    }
+    SpreadsheetApp.flush();
   } else if (action === 'completeBilling') {
     var ordersSheet = ss.getSheetByName('Orders');
     if (ordersSheet) {
@@ -299,10 +312,12 @@ function doPost(e) {
       var compCol = headers.indexOf('completedAt');
       var idMap = {};
       (payload.orderIds || []).forEach(function (id) {
-        idMap[String(id)] = true;
+        var clean = String(id || '').trim();
+        if (clean) idMap[clean] = true;
       });
       for (var r = 1; r < data.length; r++) {
-        if (idMap[String(data[r][idCol])]) {
+        var cellId = String(data[r][idCol] || '').trim();
+        if (cellId && idMap[cellId]) {
           ordersSheet.getRange(r + 1, statusCol + 1).setValue('completed');
           ordersSheet.getRange(r + 1, payCol + 1).setValue(payload.paymentMethod);
           ordersSheet.getRange(r + 1, compCol + 1).setValue(payload.completedAt);
@@ -316,6 +331,7 @@ function doPost(e) {
         upsertRowById(tSheet, 'id', t);
       });
     }
+    SpreadsheetApp.flush();
   } else if (action === 'addExpense') {
     upsertRowById(ss.getSheetByName('Expenses'), 'id', payload);
   } else if (action === 'deleteExpense') {

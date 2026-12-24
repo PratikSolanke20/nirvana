@@ -225,6 +225,89 @@ function normalizeCategories(rawCategories: unknown[]): CategoryInfo[] {
 
 const DELETED_CATS_KEY = 'nirvana_deleted_seed_cats_v1';
 const MIGRATED_CATALOG_KEY = 'nirvana_migrated_combo_cd_v1';
+const DELETED_ORDER_IDS_KEY = 'nirvana_deleted_order_ids_v1';
+const COMPLETED_ORDERS_MAP_KEY = 'nirvana_completed_orders_map_v1';
+
+function getDeletedOrderIdSet(): Set<string> {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(DELETED_ORDER_IDS_KEY) || '[]'));
+  } catch {
+    return new Set();
+  }
+}
+
+function addDeletedOrderId(orderId: string): void {
+  try {
+    const set = getDeletedOrderIdSet();
+    set.add(orderId);
+    localStorage.setItem(DELETED_ORDER_IDS_KEY, JSON.stringify(Array.from(set).slice(-300)));
+  } catch {
+    // Ignore storage error
+  }
+}
+
+function getCompletedOrdersTombstone(): Record<string, { paymentMethod: PaymentMethod; completedAt: string }> {
+  try {
+    const raw = localStorage.getItem(COMPLETED_ORDERS_MAP_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, { paymentMethod: PaymentMethod; completedAt: string }>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function recordCompletedOrdersTombstone(
+  orderIds: string[],
+  paymentMethod: PaymentMethod,
+  completedAt: string
+): void {
+  try {
+    const map = getCompletedOrdersTombstone();
+    orderIds.forEach((id) => {
+      map[id] = { paymentMethod, completedAt };
+    });
+    const entries = Object.entries(map).slice(-300);
+    localStorage.setItem(COMPLETED_ORDERS_MAP_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    // Ignore storage error
+  }
+}
+
+function applyOrderTombstonesAndReconcile(
+  orders: OrderRecord[],
+  tables: TableItem[]
+): { orders: OrderRecord[]; tables: TableItem[] } {
+  const deletedSet = getDeletedOrderIdSet();
+  const completedMap = getCompletedOrdersTombstone();
+
+  const cleanedOrders = orders
+    .filter((o) => !deletedSet.has(o.id))
+    .map((o) => {
+      const doneMeta = completedMap[o.id];
+      if (doneMeta && o.status !== 'completed') {
+        return {
+          ...o,
+          status: 'completed' as const,
+          paymentMethod: doneMeta.paymentMethod,
+          completedAt: doneMeta.completedAt,
+        };
+      }
+      return o;
+    });
+
+  // Truth-reconcile every table directly from active pending orders so billed/deleted tables always return Green
+  const reconciledTables = tables.map((tbl) => {
+    const pendingForTbl = cleanedOrders.filter(
+      (o) => o.tableNumber === tbl.tableNumber && o.status === 'pending'
+    );
+    return {
+      ...tbl,
+      status: pendingForTbl.length > 0 ? ('occupied' as const) : ('available' as const),
+      activeOrderIds: pendingForTbl.map((o) => o.id),
+    };
+  });
+
+  return { orders: cleanedOrders, tables: reconciledTables };
+}
 
 function getDeletedSeedCats(): Set<string> {
   try {
@@ -386,13 +469,16 @@ export function loadState(): NirvanaState {
       ? normalizeCategories(parsed.categories)
       : base.categories;
     const migrated = ensureCatalogMigrations(normCats, normProds);
+    const baseTables = parsed.tables?.length ? parsed.tables : base.tables;
+    const baseOrders = parsed.orders ? normalizeOrders(parsed.orders) : [];
+    const reconciled = applyOrderTombstonesAndReconcile(baseOrders, baseTables);
     return {
       ...base,
       ...parsed,
       categories: migrated.categories,
       products: migrated.products,
-      tables: parsed.tables?.length ? parsed.tables : base.tables,
-      orders: parsed.orders ? normalizeOrders(parsed.orders) : [],
+      tables: reconciled.tables,
+      orders: reconciled.orders,
       expenses: parsed.expenses ? normalizeExpenses(parsed.expenses) : [],
       loyalty: parsed.loyalty || {},
       serviceRequests: parsed.serviceRequests || [],
@@ -431,11 +517,24 @@ let catalogLockUntilMs = 0;
 let lastCatalogMutationAt = 0;
 let catalogWriteQueue: Promise<void> = Promise.resolve();
 
+let pendingOrderSyncCount = 0;
+let orderLockUntilMs = 0;
+let lastOrderMutationAt = 0;
+let orderWriteQueue: Promise<void> = Promise.resolve();
+
 function isCatalogSyncLocked(syncStartedAt: number): boolean {
   return (
     pendingCatalogSyncCount > 0 ||
     Date.now() < catalogLockUntilMs ||
     lastCatalogMutationAt >= syncStartedAt
+  );
+}
+
+function isOrderSyncLocked(syncStartedAt: number): boolean {
+  return (
+    pendingOrderSyncCount > 0 ||
+    Date.now() < orderLockUntilMs ||
+    lastOrderMutationAt >= syncStartedAt
   );
 }
 
@@ -472,6 +571,20 @@ function enqueueCatalogMutation(action: string, payload: unknown): void {
     .finally(() => {
       pendingCatalogSyncCount = Math.max(0, pendingCatalogSyncCount - 1);
       catalogLockUntilMs = Math.max(catalogLockUntilMs, Date.now() + 3000);
+    });
+}
+
+function enqueueOrderMutation(action: string, payload: unknown): void {
+  pendingOrderSyncCount += 1;
+  lastOrderMutationAt = Date.now();
+  orderLockUntilMs = Math.max(orderLockUntilMs, Date.now() + 8000);
+
+  orderWriteQueue = orderWriteQueue
+    .then(() => postToClientSheet(action, payload))
+    .catch(() => {})
+    .finally(() => {
+      pendingOrderSyncCount = Math.max(0, pendingOrderSyncCount - 1);
+      orderLockUntilMs = Math.max(orderLockUntilMs, Date.now() + 3000);
     });
 }
 
@@ -530,22 +643,29 @@ export async function syncFromClientSheet(): Promise<Partial<NirvanaState> | nul
         }
       }
 
-      const normalizedOrders = Array.isArray(data.orders) ? normalizeOrders(data.orders) : current.orders;
+      const orderLocked = isOrderSyncLocked(syncStartedAt);
+      const rawRemoteOrders = Array.isArray(data.orders) ? normalizeOrders(data.orders) : current.orders;
+      const rawRemoteTables = sheetHasTables ? normalizeTables(data.tables) : current.tables;
+
+      const effectiveOrders = orderLocked ? current.orders : rawRemoteOrders;
+      const effectiveTablesBase = orderLocked ? current.tables : rawRemoteTables;
+      const reconciled = applyOrderTombstonesAndReconcile(effectiveOrders, effectiveTablesBase);
+
       const merged: NirvanaState = {
         ...current,
         categories: nextCategories,
         products: nextProducts,
-        tables: sheetHasTables ? normalizeTables(data.tables) : current.tables,
-        orders: normalizedOrders,
+        tables: reconciled.tables,
+        orders: reconciled.orders,
         expenses: Array.isArray(data.expenses) ? normalizeExpenses(data.expenses) : current.expenses,
         loyalty:
-          data.loyalty && typeof data.loyalty === 'object'
+          !orderLocked && data.loyalty && typeof data.loyalty === 'object'
             ? normalizeLoyaltyMap(data.loyalty as Record<string, unknown>)
             : current.loyalty,
         serviceRequests: Array.isArray(data.serviceRequests)
           ? normalizeServiceRequests(data.serviceRequests)
           : current.serviceRequests,
-        billSequence: Math.max(current.billSequence, 100 + normalizedOrders.length),
+        billSequence: Math.max(current.billSequence, 100 + reconciled.orders.length),
       };
       saveState(merged);
       return merged;
@@ -611,20 +731,34 @@ export function placeOrderInStore(params: {
   const existingLoyalty = state.loyalty[cleanPhone];
   const currentStamps = existingLoyalty?.stamps || 0;
 
-  // 9 successful stamps completed -> 10th order is FREE!
+  // 9 successful stamps completed -> 10th order unlocks surprise FREE Thick Cold Coffee (Rs. 49) along with their order!
   const isFreeLoyaltyOrder = currentStamps >= CAFE_CONFIG.loyaltyTargetStamps;
+
+  const finalItems = isFreeLoyaltyOrder
+    ? [
+        ...params.items,
+        {
+          productId: 'gift-thick-cold-coffee',
+          name: 'Thick Cold Coffee (10th Order Free Gift)',
+          price: 0,
+          quantity: 1,
+          dietary: 'beverage' as const,
+          selectedVariant: 'Loyalty Surprise Gift • ₹49 FREE',
+        },
+      ]
+    : params.items;
 
   const subTotal = params.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const takeawayCharge = params.diningType === 'takeaway' ? CAFE_CONFIG.takeawayFee : 0;
-  const loyaltyDiscount = isFreeLoyaltyOrder ? subTotal + takeawayCharge : 0;
-  const grandTotal = Math.max(0, subTotal + takeawayCharge - loyaltyDiscount);
+  const loyaltyDiscount = 0;
+  const grandTotal = Math.max(0, subTotal + takeawayCharge);
 
   const existingPendingOnTable = state.orders.filter(
     (o) => o.tableNumber === params.tableNumber && o.status === 'pending'
   );
   const sharedSessionId =
     existingPendingOnTable[0]?.tableSessionId ||
-    `sess-t${params.tableNumber}-${Date.now()}`;
+    `sess-t${params.tableNumber}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
   const isAddOn = existingPendingOnTable.length > 0;
 
   const nextSeq = state.billSequence + 1;
@@ -643,7 +777,7 @@ export function placeOrderInStore(params: {
     customerName: params.customerName.trim(),
     customerPhone: cleanPhone,
     diningType: params.diningType,
-    items: params.items,
+    items: finalItems,
     subTotal,
     takeawayCharge,
     loyaltyDiscount,
@@ -655,7 +789,7 @@ export function placeOrderInStore(params: {
     source: params.source,
   };
 
-  // Update loyalty stamps: if this was the 10th (free) order, reset stamps to 0 for next cycle; else +1 stamp
+  // Update loyalty stamps: if this was the 10th order (unlocked free gift), reset stamps to 0 so next visit starts fresh from 1st stamp
   const updatedLoyalty: LoyaltyProfile = {
     phone: cleanPhone,
     customerName: params.customerName.trim(),
@@ -688,10 +822,10 @@ export function placeOrderInStore(params: {
   };
 
   saveState(nextState);
-  void postToClientSheet('createOrder', { order, loyalty: updatedLoyalty });
+  enqueueOrderMutation('createOrder', { order, loyalty: updatedLoyalty });
   const updatedTable = updatedTables.find((t) => t.tableNumber === params.tableNumber);
   if (updatedTable) {
-    void postToClientSheet('upsertTable', updatedTable);
+    enqueueOrderMutation('upsertTable', updatedTable);
   }
 
   return { order, loyaltyAfter: updatedLoyalty, state: nextState };
@@ -708,6 +842,7 @@ export function completeOrdersBilling(
   const state = loadState();
   const nowIso = new Date().toISOString();
   const idSet = new Set(orderIds);
+  recordCompletedOrdersTombstone(orderIds, paymentMethod, nowIso);
 
   const affectedTableNumbers = new Set<number>();
   const updatedOrders = state.orders.map((order) => {
@@ -743,7 +878,7 @@ export function completeOrdersBilling(
 
   const completedOrders = updatedOrders.filter((o) => idSet.has(o.id));
   const changedTables = updatedTables.filter((t) => affectedTableNumbers.has(t.tableNumber));
-  void postToClientSheet('completeBilling', {
+  enqueueOrderMutation('completeBilling', {
     orderIds,
     paymentMethod,
     completedAt: nowIso,
@@ -751,6 +886,61 @@ export function completeOrdersBilling(
   });
 
   return { completedOrders, state: nextState };
+}
+
+/**
+ * Deletes a mistakenly placed order from Admin Dashboard or Billing, recalculating table status & totals.
+ */
+export function deleteOrderFromStore(orderId: string): NirvanaState {
+  const state = loadState();
+  const cleanId = orderId?.trim();
+  const target = state.orders.find((o) => o.id === cleanId);
+  if (!cleanId || !target) return state;
+
+  addDeletedOrderId(cleanId);
+
+  const updatedOrders = state.orders.filter((o) => o.id !== cleanId);
+  const updatedTables = state.tables.map((table) => {
+    if (table.tableNumber !== target.tableNumber) return table;
+    const remainingPending = updatedOrders.filter(
+      (o) => o.tableNumber === table.tableNumber && o.status === 'pending'
+    );
+    return {
+      ...table,
+      status: remainingPending.length > 0 ? ('occupied' as const) : ('available' as const),
+      activeOrderIds: remainingPending.map((o) => o.id),
+    };
+  });
+
+  let updatedLoyaltyMap = state.loyalty;
+  let adjustedLoyalty: LoyaltyProfile | undefined;
+  const cleanPhone = (target.customerPhone || '').replace(/\D/g, '').slice(-10);
+  if (cleanPhone.length === 10 && state.loyalty[cleanPhone]) {
+    const cur = state.loyalty[cleanPhone];
+    adjustedLoyalty = {
+      ...cur,
+      stamps: target.isFreeLoyaltyOrder ? cur.stamps : Math.max(0, cur.stamps - 1),
+      totalOrders: Math.max(0, cur.totalOrders - 1),
+    };
+    updatedLoyaltyMap = { ...state.loyalty, [cleanPhone]: adjustedLoyalty };
+  }
+
+  const nextState: NirvanaState = {
+    ...state,
+    orders: updatedOrders,
+    tables: updatedTables,
+    loyalty: updatedLoyaltyMap,
+  };
+  saveState(nextState);
+
+  const changedTables = updatedTables.filter((t) => t.tableNumber === target.tableNumber);
+  enqueueOrderMutation('deleteOrder', {
+    orderId: cleanId,
+    tables: changedTables,
+    loyalty: adjustedLoyalty,
+  });
+
+  return nextState;
 }
 
 export function addExpenseToStore(title: string, amount: number, note?: string, dateKey?: string): NirvanaState {

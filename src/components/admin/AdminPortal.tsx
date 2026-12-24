@@ -6,6 +6,7 @@ import {
   ClipboardList,
   Coffee,
   Droplets,
+  Gift,
   LayoutDashboard,
   Lock,
   LogOut,
@@ -120,6 +121,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ state, onRefreshState 
     title: string;
     subtitle: string;
   } | null>(null);
+  const [loyaltyGiftAlert, setLoyaltyGiftAlert] = useState<{
+    id: string;
+    tableNumber: number;
+    customerName: string;
+    customerPhone: string;
+    billNo: string;
+  } | null>(null);
 
   const knownBellOrderIdsRef = useRef<Set<string> | null>(null);
   const knownBellSrvIdsRef = useRef<Set<string> | null>(null);
@@ -187,13 +195,24 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ state, onRefreshState 
             if (bellEnabledRef.current) {
               void ringAdminBell('order');
             }
+            if (newPendingOrder.isFreeLoyaltyOrder) {
+              setLoyaltyGiftAlert({
+                id: newPendingOrder.id,
+                tableNumber: newPendingOrder.tableNumber,
+                customerName: newPendingOrder.customerName,
+                customerPhone: newPendingOrder.customerPhone,
+                billNo: newPendingOrder.billNo,
+              });
+            }
             setAdminAlertToast({
               id: newPendingOrder.id,
               kind: 'order',
               title: `New Order • Table ${String(newPendingOrder.tableNumber).padStart(2, '0')}`,
-              subtitle: `${newPendingOrder.customerName} (${newPendingOrder.items.length} item${
-                newPendingOrder.items.length === 1 ? '' : 's'
-              })`,
+              subtitle: newPendingOrder.isFreeLoyaltyOrder
+                ? `10th Order! ${newPendingOrder.customerName} unlocked FREE Thick Cold Coffee (₹49)`
+                : `${newPendingOrder.customerName} (${newPendingOrder.items.length} item${
+                    newPendingOrder.items.length === 1 ? '' : 's'
+                  })`,
             });
           } else if (newServiceReq) {
             const srvKind: AdminBellKind = newServiceReq.type === 'water' ? 'water' : 'waiter';
@@ -586,6 +605,73 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ state, onRefreshState 
           <DeveloperFooter compact />
         </main>
       </div>
+
+      {/* 10th-Order Loyalty Gift Notification Banner / Modal for Admin */}
+      {loyaltyGiftAlert && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1B29]/50 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-[32px] bg-gradient-to-br from-[#F5F4FC] via-white to-[#FDF0EB] border-2 border-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-[#8DB9F0] to-[#F5B69E] text-[#1C1B29] flex items-center justify-center shadow-md shrink-0">
+                  <Gift className="h-6 w-6" />
+                </div>
+                <div>
+                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold uppercase tracking-wider">
+                    10th Recurring Order Gift
+                  </span>
+                  <h4 className="font-display font-extrabold text-lg text-[#1C1B29] mt-0.5">
+                    Table {String(loyaltyGiftAlert.tableNumber).padStart(2, '0')} •{' '}
+                    {loyaltyGiftAlert.billNo}
+                  </h4>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLoyaltyGiftAlert(null)}
+                className="p-1.5 rounded-full bg-[#E9E8F8] text-[#4D4B63] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="rounded-2xl bg-white border border-[#E9E8F8] p-4 space-y-1.5 text-xs">
+              <p className="text-[#4D4B63]">
+                Customer:{' '}
+                <strong className="text-[#1C1B29]">{loyaltyGiftAlert.customerName}</strong>
+              </p>
+              <p className="text-[#4D4B63]">
+                Phone:{' '}
+                <strong className="font-mono-num text-[#1C1B29]">
+                  {loyaltyGiftAlert.customerPhone}
+                </strong>
+              </p>
+              <p className="text-emerald-700 font-bold pt-1">
+                Successfully placed their 10th recurring order at Cafe Nirvana!
+              </p>
+            </div>
+
+            <div className="rounded-2xl bg-gradient-to-r from-[#313B66] via-[#4E7FD9] to-[#DF967E] p-4 text-white flex items-center gap-3 shadow-md">
+              <Coffee className="h-6 w-6 text-[#FCE2D5] shrink-0" />
+              <div>
+                <p className="text-[10px] uppercase tracking-wider font-bold text-[#FCE2D5]">
+                  Complimentary Loyalty Reward
+                </p>
+                <p className="font-display font-extrabold text-base">
+                  Serve FREE Thick Cold Coffee (₹49)
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setLoyaltyGiftAlert(null)}
+              className="w-full py-3 rounded-full bg-[#1C1B29] hover:bg-[#34324A] text-white text-xs font-bold shadow-md cursor-pointer transition-colors"
+            >
+              Got It — Serve Loyalty Gift
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Live Floating Aesthetic Admin Bell Toast */}
       {adminAlertToast && (

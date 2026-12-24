@@ -41,12 +41,12 @@ export const LoyaltyCard: React.FC<LoyaltyCardProps> = ({
           {justClaimedFree ? (
             <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-emerald-500 text-white text-xs font-bold shadow-sm">
               <Sparkles className="h-3.5 w-3.5" />
-              10th Order Free!
+              Surprise Gift Unlocked!
             </span>
           ) : isNextFree ? (
             <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-gradient-to-r from-[#F5B69E] to-[#E68A5C] text-white text-xs font-bold shadow-sm animate-pulse-soft">
               <Gift className="h-3.5 w-3.5" />
-              Next Order FREE!
+              10th Order Surprise Ready!
             </span>
           ) : (
             <span className="inline-flex items-center px-3 py-1 rounded-full bg-white/85 text-xs font-bold text-[#1C1B29] font-mono-num">
@@ -79,7 +79,7 @@ export const LoyaltyCard: React.FC<LoyaltyCardProps> = ({
               {isFreeSlot ? (
                 <>
                   <Gift className="h-4 w-4" />
-                  <span className="text-[9px] font-bold uppercase tracking-tight">FREE</span>
+                  <span className="text-[8px] font-bold uppercase tracking-tight">GIFT</span>
                 </>
               ) : (
                 <span className="text-xs font-mono-num font-bold">
@@ -93,10 +93,10 @@ export const LoyaltyCard: React.FC<LoyaltyCardProps> = ({
 
       <p className="mt-3 text-xs text-[#4D4B63]">
         {justClaimedFree
-          ? 'Congratulations! You redeemed your free 10th order. Your card starts fresh on your next visit.'
+          ? 'Congratulations! You unlocked a FREE Thick Cold Coffee (₹49) on your 10th order! Your loyalty card starts fresh from Stamp #1 on your next visit.'
           : isNextFree
-          ? 'All 9 stamps collected! This order is completely FREE on Cafe Nirvana.'
-          : `Collect ${target - stamps} more order stamp${target - stamps === 1 ? '' : 's'} to unlock your 10th order FREE!`}
+          ? 'All 9 stamps collected! Place this 10th order now to reveal your Mystery Surprise Gift!'
+          : `Collect ${target - stamps} more order stamp${target - stamps === 1 ? '' : 's'} to unlock a surprise gift on your 10th order!`}
       </p>
     </div>
   );
